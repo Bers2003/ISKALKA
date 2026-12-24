@@ -14,7 +14,7 @@ public sealed class CatalogStore : IDisposable
         AttachmentsDirectory = Path.Combine(DataDirectory, "attachments");
         Directory.CreateDirectory(AttachmentsDirectory);
         instanceLock = new FileStream(Path.Combine(DataDirectory, "catalog.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(DataDirectory, "catalog.db"), ForeignKeys = true }.ToString());
+        db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(DataDirectory, "catalog.db"), ForeignKeys = true, Pooling = false }.ToString());
         try
         {
             db.Open();
