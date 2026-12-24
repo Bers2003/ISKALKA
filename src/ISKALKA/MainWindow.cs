@@ -21,8 +21,8 @@ public sealed class MainWindow : Window
         this.store = store;
         Title = "ISKALKA 0.1.0"; Width = 1120; Height = 730; MinWidth = 780; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(16, 16, 16, 12), ColumnSpacing = 12 };
-        header.Children.Add(Ui.Text("ISKALKA", 26, true)); Grid.SetColumn(search, 1); header.Children.Add(search);
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(16, 16, 16, 12) };
+        header.Children.Add(Ui.Text("ISKALKA", 26, true)); search.Margin = new Thickness(12, 0); Grid.SetColumn(search, 1); header.Children.Add(search);
         var add = Ui.AsyncButton("+ Добавить", () => Edit(Component.Empty)); Grid.SetColumn(add, 2); header.Children.Add(add);
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,Auto,3*") };
         body.Children.Add(results);
@@ -47,14 +47,14 @@ public sealed class MainWindow : Window
         foreach (var hit in hits)
         {
             var c = hit.Item;
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("72,*,Auto"), ColumnSpacing = 12, Margin = new Thickness(4) };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("72,*,Auto"), Margin = new Thickness(4) };
             var frame = new Border { Width = 64, Height = 56, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Color.FromArgb(25,128,128,128)) };
             var photo = c.Attachments.FirstOrDefault(a => a.IsPhoto);
             if (photo != null && Ui.LoadThumbnail(store.Resolve(photo), 128) is { } bmp) { listImages.Add(bmp); frame.Child = new Image { Source = bmp, Stretch = Stretch.Uniform }; }
             else frame.Child = new TextBlock { Text = "—", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             grid.Children.Add(frame);
             var labels = Ui.Stack(Ui.Text(c.Name, 16, true), Ui.Text(string.Join(" · ", new[] { c.Marking, c.Category, c.Location }.Where(s => !string.IsNullOrWhiteSpace(s)))));
-            Grid.SetColumn(labels, 1); grid.Children.Add(labels);
+            labels.Margin = new Thickness(12, 0); Grid.SetColumn(labels, 1); grid.Children.Add(labels);
             var qty = Ui.Text(c.Quantity + " шт.", 14, true); qty.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(qty, 2); grid.Children.Add(qty);
             var row = new ListBoxItem { Content = grid, Tag = c, HorizontalContentAlignment = HorizontalAlignment.Stretch }; results.Items.Add(row);
             if (c.Id == selected) results.SelectedItem = row;

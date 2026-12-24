@@ -62,8 +62,8 @@ public sealed class EditorWindow : Window
     }
     private static Control AttachmentRow(string label, Action delete)
     {
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
-        g.Children.Add(Ui.Text(label)); var b = Ui.Button("Убрать", delete); Grid.SetColumn(b, 1); g.Children.Add(b); return g;
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        g.Children.Add(Ui.Text(label)); var b = Ui.Button("Убрать", delete); b.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(b, 1); g.Children.Add(b); return g;
     }
     private void Save()
     {
