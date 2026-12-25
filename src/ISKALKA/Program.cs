@@ -7,7 +7,7 @@ namespace Iskalka;
 
 internal static class Program
 {
-    [STAThread] public static void Main(string[] args) => AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+    [STAThread] public static void Main(string[] args) { AppDomain.CurrentDomain.UnhandledException += (_,e)=>{if(e.ExceptionObject is Exception ex)CrashLog.Write(ex);}; AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args); }
 }
 public sealed class App : Application
 {

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup><PackageReference Include="Avalonia.Headless" Version="11.2.3"/><ProjectReference Include="../../src/ISKALKA/ISKALKA.csproj"/></ItemGroup>
+</Project>

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Iskalka.Core;
 namespace Iskalka;
@@ -12,6 +13,7 @@ public sealed class EditorWindow : Window
     private readonly TextBox name, marking, category, quantity, location, description, notes;
     private readonly List<PendingAttachment> pending = new();
     private readonly HashSet<long> remove = new();
+    private bool processingDrop;
     private readonly StackPanel attachmentRows = new() { Spacing = 6 };
     private readonly TextBlock error = Ui.Text("");
     public long? SavedId { get; private set; }
@@ -24,12 +26,16 @@ public sealed class EditorWindow : Window
         description = Input(item.Description, true); notes = Input(item.Notes, true);
         var form = Ui.Stack(Field("Название *", name), Field("Маркировка", marking), Field("Категория", category), Field("Количество", quantity),
             Field("Место хранения", location), Field("Описание", description), Field("Примечания", notes), Ui.Text("Вложения", 18, true),
-            Ui.Row(Ui.AsyncButton("+ Фото", () => Pick(true)), Ui.AsyncButton("+ Документ", () => Pick(false))), attachmentRows);
+            Ui.Row(Ui.AsyncButton("+ Фото", () => Pick(true)), Ui.AsyncButton("+ Документ", () => Pick(false))),
+            Ui.Text("Или перетащи файлы на форму", 13), attachmentRows);
         form.Margin = new Thickness(16);
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         root.Children.Add(new ScrollViewer { Content = form });
         var footer = Ui.Stack(error, Ui.Row(Ui.Button("Сохранить", Save), Ui.Button("Отмена", () => Close()))); footer.Margin = new Thickness(16);
         Grid.SetRow(footer, 1); root.Children.Add(footer); Content = root; RenderAttachments();
+        DragDrop.SetAllowDrop(this,true);
+        AddHandler(DragDrop.DragOverEvent,OnDragOver,handledEventsToo:true);
+        AddHandler(DragDrop.DropEvent,OnDrop,handledEventsToo:true);
     }
     private static TextBox Input(string text, bool multiline = false) => new() { Text = text, AcceptsReturn = multiline,
         TextWrapping = multiline ? Avalonia.Media.TextWrapping.Wrap : Avalonia.Media.TextWrapping.NoWrap, MinHeight = multiline ? 80 : 32, MaxHeight = multiline ? 180 : double.PositiveInfinity };
@@ -50,6 +56,28 @@ public sealed class EditorWindow : Window
             RenderAttachments();
         }
         catch (Exception e) { await Ui.Error(this, e); }
+    }
+    private void OnDragOver(object? sender,DragEventArgs e)
+    {
+        e.DragEffects=!processingDrop&&e.Data.Contains(DataFormats.Files)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;
+    }
+    private async void OnDrop(object? sender,DragEventArgs e)
+    {
+        e.Handled=true;if(processingDrop)return;processingDrop=true;
+        try
+        {
+            var files=e.Data.GetFiles()?.OfType<IStorageFile>().Select(f=>(Path:f.TryGetLocalPath(),Name:f.Name)).ToArray();
+            if(files==null)return;
+            foreach(var file in files)
+            {
+                if(file.Path==null||!File.Exists(file.Path)){await Ui.Confirm(this,"Вложение","Нужен файл с локального диска.",false);continue;}
+                var ext=Path.GetExtension(file.Name).ToLowerInvariant();
+                int type=await Ui.AttachmentType(this,file.Name,ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".webp" or ".gif" or ".tiff");
+                if(type==1||type==2)pending.Add(new(file.Path,file.Name,type==1));
+            }
+            RenderAttachments();
+        }
+        catch(Exception ex){await Ui.Error(this,ex);}finally{processingDrop=false;}
     }
     private void RenderAttachments()
     {

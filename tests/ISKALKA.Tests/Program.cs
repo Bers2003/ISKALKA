@@ -14,6 +14,25 @@ Check(SearchEngine.Search(data, "запас шкаф").Single().Item.Id == 1, "c
 Check(SearchEngine.Search(data, "5").Any(x => x.Item.Id == 1), "quantity search");
 Check(SearchEngine.Search(data, " ").Count == 2, "empty query");
 Check(SearchEngine.Search(data, "несуществующее").Count == 0, "no hits");
+var catalog=new[] {
+    Component.Empty with {Id=11,Name="Плата Arduino Mega ADK",Marking="ATmega2560"},
+    Component.Empty with {Id=12,Name="Графический дисплей Nokia 5110",Description="Контроллер PCD8544; 84×48 SPI"},
+    Component.Empty with {Id=13,Name="Контроллер PWM",Description="I²C"},
+    Component.Empty with {Id=14,Name="Arduino Nano",Marking="JY-MCU"}
+};
+var index=new SearchIndex(catalog);
+foreach(var query in new[]{"а","ар","ард","арду","ардуи","ардуин","ардуино"})
+    Check(index.Search(query).Any(h=>h.Item.Id==11),"Russian Arduino prefix: "+query);
+Check(index.Search("PCD8544").Single().Item.Id==12,"description PCD8544");
+Check(index.Search("i2c").Single().Item.Id==13,"normalized superscript I²C");
+Check(index.Search("ш2с").Single().Item.Id==13,"layout correction + normalized I²C");
+Check(index.Search("ардуино").Select(h=>h.Item.Id).Order().SequenceEqual(new long[]{11,14}),"Arduino transliteration");
+var large=Enumerable.Range(1,10000).Select(i=>catalog[i%catalog.Length] with {Id=i}).ToArray();
+var largeIndex=new SearchIndex(large);
+var sw=System.Diagnostics.Stopwatch.StartNew();
+foreach(var query in new[]{"а","ар","ард","арду","ардуино","PCD8544","I2C","ш2с","", "Nokia"})
+    _=largeIndex.Search(query);
+sw.Stop();Console.WriteLine($"Search benchmark: 10 queries / 10,000 rows: {sw.Elapsed.TotalMilliseconds:F1} ms");
 var root = Path.Combine(Path.GetTempPath(), "ISKALKA-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try
