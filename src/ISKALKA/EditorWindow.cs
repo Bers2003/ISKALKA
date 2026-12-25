@@ -22,16 +22,21 @@ public sealed class EditorWindow : Window
         this.store = store; this.item = item;
         Title = item.Id == 0 ? "Новый компонент" : "Редактирование компонента";
         Width = 650; Height = 760; MinWidth = 480; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        WindowChrome.Configure(this,true);
         name = Input(item.Name); marking = Input(item.Marking); category = Input(item.Category); quantity = Input(item.Quantity.ToString()); location = Input(item.Location);
         description = Input(item.Description, true); notes = Input(item.Notes, true);
-        var form = Ui.Stack(Field("Название *", name), Field("Маркировка", marking), Field("Категория", category), Field("Количество", quantity),
-            Field("Место хранения", location), Field("Описание", description), Field("Примечания", notes), Ui.Text("Вложения", 18, true),
+        var row = new Grid {ColumnDefinitions=new ColumnDefinitions("135,*")};
+        row.Children.Add(Field("Количество",quantity));var locationField=Field("Место хранения",location);locationField.Margin=new Thickness(12,0,0,0);Grid.SetColumn(locationField,1);row.Children.Add(locationField);
+        var form = Ui.Stack(Field("Название *", name), Field("Маркировка", marking), Field("Категория", category), row,
+            Field("Описание", description), Field("Примечания", notes), Ui.Text("Вложения", 18, true),
             Ui.Row(Ui.AsyncButton("+ Фото", () => Pick(true)), Ui.AsyncButton("+ Документ", () => Pick(false))),
             Ui.Text("Или перетащи файлы на форму", 13), attachmentRows);
         form.Margin = new Thickness(16);
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         root.Children.Add(new ScrollViewer { Content = form });
-        var footer = Ui.Stack(error, Ui.Row(Ui.Button("Сохранить", Save), Ui.Button("Отмена", () => Close()))); footer.Margin = new Thickness(16);
+        error.Foreground=DeepBlueTheme.Error;
+        var actions=Ui.Row(Ui.Button("Отмена", () => Close()),Ui.Primary("Сохранить",Save));actions.HorizontalAlignment=HorizontalAlignment.Right;
+        var footer = new Border{Background=DeepBlueTheme.Surface,BorderBrush=DeepBlueTheme.Border,BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(16),Child=Ui.Stack(error,actions)};
         Grid.SetRow(footer, 1); root.Children.Add(footer); Content = root; RenderAttachments();
         DragDrop.SetAllowDrop(this,true);
         AddHandler(DragDrop.DragOverEvent,OnDragOver,handledEventsToo:true);

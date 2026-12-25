@@ -1,0 +1,4 @@
+<Project>
+  <!-- This project does not send build metadata to the Avalonia statistics collector. -->
+  <PropertyGroup><UsedAvaloniaProducts></UsedAvaloniaProducts></PropertyGroup>
+</Project>

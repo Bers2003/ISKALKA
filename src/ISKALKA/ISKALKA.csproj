@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <AssemblyName>ISKALKA</AssemblyName><Version>0.1.1</Version><PublishTrimmed>false</PublishTrimmed>
+    <AssemblyName>ISKALKA</AssemblyName><Version>0.1.2</Version><ApplicationIcon>Assets/iskalka.ico</ApplicationIcon><PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/iskalka.png" />
     <PackageReference Include="Avalonia" Version="11.2.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />

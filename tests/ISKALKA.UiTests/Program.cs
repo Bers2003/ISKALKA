@@ -45,6 +45,21 @@ internal static class Program
                 if(q=="нет совпадений"&&items.Length!=0)throw new Exception("Empty result count");
                 if(items.Length>1){results.SelectedIndex=items.Length-1;Dispatcher.UIThread.RunJobs();}
             }
+            // The theme and selection must not depend on the OS theme or accent.
+            if(win.ActualThemeVariant!=Avalonia.Styling.ThemeVariant.Dark||win.Icon==null)throw new Exception("Dark theme or window icon missing");
+            if(search.SelectionBrush is not Avalonia.Media.ISolidColorBrush selection||selection.Color!=Avalonia.Media.Color.Parse("#205CA5"))throw new Exception("Search selection background");
+            if(search.SelectionForegroundBrush is not Avalonia.Media.ISolidColorBrush foreground||foreground.Color!=Avalonia.Media.Colors.White)throw new Exception("Search selection foreground");
+            search.Text="";render.Invoke(win,new object?[]{null});Dispatcher.UIThread.RunJobs();
+            var capture=Environment.GetEnvironmentVariable("ISKALKA_TEST_SCREENSHOTS");
+            if(capture!=null){Directory.CreateDirectory(capture);using var frame=win.CaptureRenderedFrame();frame?.Save(Path.Combine(capture,"main.png"));}
+            var sample=store.List().First();var editor=new EditorWindow(store,sample);editor.Show();Dispatcher.UIThread.RunJobs();
+            if(editor.ShowInTaskbar||editor.Icon==null||editor.ActualThemeVariant!=Avalonia.Styling.ThemeVariant.Dark)throw new Exception("Secondary window configuration");
+            var marking=(TextBox)typeof(EditorWindow).GetField("marking",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(editor)!;
+            marking.Text="TXS0108E / HW-221";marking.Focus();marking.SelectionStart=0;marking.SelectionEnd=marking.Text.Length;
+            Dispatcher.UIThread.RunJobs();
+            if(marking.SelectionBrush is not Avalonia.Media.ISolidColorBrush editorSelection||editorSelection.Color!=Avalonia.Media.Color.Parse("#205CA5"))throw new Exception("Editor selection background");
+            if(capture!=null){using var frame=editor.CaptureRenderedFrame();frame?.Save(Path.Combine(capture,"editor.png"));}
+            editor.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: Dark theme, icon, text selection and secondary window configuration");
             win.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: 165 rapid query/selection cycles with image attachments (headless UI)");
         }
         finally{Directory.Delete(root,true);}
