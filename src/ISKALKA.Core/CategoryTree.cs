@@ -23,6 +23,18 @@ public sealed class CategoryTree
         while(pending.TryPop(out var next))if(result.Add(next))foreach(var child in Children(next))pending.Push(child.Id);
         return result;
     }
+    public HashSet<long> TopLevelSelection(IEnumerable<long> ids)
+    {
+        var selected=ids.ToHashSet();var result=new HashSet<long>();
+        foreach(var id in selected)
+        {
+            if(Get(id)==null)continue;bool nested=false;
+            for(var parent=Get(id)?.ParentId;parent is long p;parent=Get(p)?.ParentId)
+                if(selected.Contains(p)){nested=true;break;}
+            if(!nested)result.Add(id);
+        }
+        return result;
+    }
     public IEnumerable<Category> Ordered()
     {
         var pending=new Stack<Category>(Children(null).Reverse());var seen=new HashSet<long>();

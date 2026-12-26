@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Iskalka;
@@ -30,8 +31,8 @@ internal static class Program
             // Valid BMP, generated for tests; no personal material in the repository.
             var photo=Path.Combine(root,"photo.bmp");using(var f=new BinaryWriter(File.Create(photo)))
             {f.Write((ushort)0x4D42);f.Write(70);f.Write(0);f.Write(54);f.Write(40);f.Write(2);f.Write(2);f.Write((ushort)1);f.Write((ushort)24);f.Write(0);f.Write(16);f.Write(0);f.Write(0);f.Write(0);f.Write(0);f.Write(new byte[16]);}
-            long rootCat=0,subCat=0;
-            if(args.Length==0){rootCat=store.AddCategory("Электроника");subCat=store.AddCategory("Дисплеи",rootCat);}
+            long rootCat=0,subCat=0,tools=0,spare=0,target=0;
+            if(args.Length==0){rootCat=store.AddCategory("Электроника");subCat=store.AddCategory("Дисплеи",rootCat);tools=store.AddCategory("A-Tools");spare=store.AddCategory("B-Spare");target=store.AddCategory("C-Target");}
             if(args.Length==0)for(int i=0;i<54;i++)store.Save(Component.Empty with{Name=i%2==0?"Arduino Mega "+i:"Nokia 5110 "+i,Description=i%2==0?"I2C":"PCD8544",Quantity=1,CategoryId=i%2==0?rootCat:subCat},new[]{new PendingAttachment(photo,"photo.bmp",true)},Array.Empty<long>());
             var expectedIndex=new SearchIndex(store.List());
             var win=new MainWindow(store);win.Show();Dispatcher.UIThread.RunJobs();
@@ -61,6 +62,42 @@ internal static class Program
                 if(!menu.ItemsSource!.Cast<object>().OfType<MenuItem>().Any(m=>Equals(m.Header,"Удалить категорию")))throw new Exception("Delete category command missing");
                 tree.SelectedItem=nodes[-1];Dispatcher.UIThread.RunJobs();
                 Console.WriteLine("PASS: Category tree, nested and parent filters, context menu");
+                void Layout(){Dispatcher.UIThread.RunJobs();win.CaptureRenderedFrame()?.Dispose();Dispatcher.UIThread.RunJobs();}
+                Point Center(Control control)
+                {
+                    Layout();return control.TranslatePoint(new Point(control.Bounds.Width/2,control.Bounds.Height/2),win)??throw new Exception("Test control not laid out");
+                }
+                Point CategoryPoint(long id)=>Center((Control)nodes[id].Header!);
+                void Click(Point p,RawInputModifiers mods=RawInputModifiers.None){win.MouseDown(p,MouseButton.Left,mods);win.MouseUp(p,MouseButton.Left,mods);Layout();}
+                void Drag(Point from,Point to)
+                {
+                    win.MouseDown(from,MouseButton.Left);
+                    win.MouseMove(new Point(from.X+12,from.Y),RawInputModifiers.LeftMouseButton);
+                    win.MouseMove(to,RawInputModifiers.LeftMouseButton);
+                    win.MouseUp(to,MouseButton.Left);Layout();
+                }
+                long[] SelectedCategories()=>tree.SelectedItems!.OfType<TreeViewItem>().Select(n=>(long)n.Tag!).Order().ToArray();
+                Click(CategoryPoint(tools));Click(CategoryPoint(spare),RawInputModifiers.Control);
+                if(!SelectedCategories().SequenceEqual(new[]{tools,spare}.Order()))throw new Exception("Category Ctrl selection");
+                Click(CategoryPoint(tools));Click(CategoryPoint(spare),RawInputModifiers.Shift);
+                if(!SelectedCategories().SequenceEqual(new[]{tools,spare}.Order()))throw new Exception("Category Shift range");
+                Drag(CategoryPoint(tools),CategoryPoint(target));
+                if(!store.Categories().Where(c=>c.Id==tools||c.Id==spare).All(c=>c.ParentId==target))throw new Exception("Multi-category pointer drag did not move both categories");
+                Click(CategoryPoint(-1));search.Text="";render.Invoke(win,new object?[]{null});Layout();
+                var visibleRows=win.GetVisualDescendants().OfType<Grid>().Where(g=>g.Tag is Component&&g.Bounds.Height>0).OrderBy(g=>g.TranslatePoint(new Point(),win)?.Y??double.MaxValue).Take(3).ToArray();
+                if(visibleRows.Length<3)throw new Exception("Item rows not rendered");
+                var first=(Component)visibleRows[0].Tag!;var second=(Component)visibleRows[1].Tag!;var third=(Component)visibleRows[2].Tag!;
+                Click(Center(visibleRows[0]));Click(Center(visibleRows[1]),RawInputModifiers.Control);
+                if(results.SelectedItems!.OfType<Component>().Count()!=2)throw new Exception("Item Ctrl selection");
+                Click(Center(visibleRows[0]));Click(Center(visibleRows[2]),RawInputModifiers.Shift);
+                if(results.SelectedItems!.OfType<Component>().Count()!=3)throw new Exception("Item Shift range");
+                Drag(Center(visibleRows[0]),CategoryPoint(target));
+                if(!store.List().Where(c=>c.Id==first.Id||c.Id==second.Id||c.Id==third.Id).All(c=>c.CategoryId==target))throw new Exception("Multi-item pointer drag did not move all three items");
+                Click(CategoryPoint(-1));
+                var buttons=win.GetVisualDescendants().OfType<Button>().Where(b=>b.Classes.Contains("panel-action")).ToArray();
+                if(buttons.Length!=3||buttons.Any(b=>b.Width!=32||b.Height!=32||b.CornerRadius.TopLeft!=5||b.Classes.Contains("primary")))throw new Exception("Unified panel buttons");
+                Console.WriteLine("PASS: Real pointer Ctrl/Shift range selection, captured multi-category and multi-item drag, consistent panel buttons");
+
             }
             // The theme and selection must not depend on the OS theme or accent.
             if(win.ActualThemeVariant!=Avalonia.Styling.ThemeVariant.Dark||win.Icon==null)throw new Exception("Dark theme or window icon missing");

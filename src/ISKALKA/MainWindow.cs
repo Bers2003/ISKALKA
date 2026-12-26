@@ -29,7 +29,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.2.0"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.2.1"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(GraphiteTheme.Gap) };
@@ -44,8 +44,8 @@ public sealed partial class MainWindow : Window
         categoryFrame=BuildCategoryPanel();body.Children.Add(categoryFrame);
         categorySplitter=Splitter();Grid.SetColumn(categorySplitter,1);body.Children.Add(categorySplitter);
         var listHeader=new Grid{ColumnDefinitions=new ColumnDefinitions("*,Auto"),Margin=new Thickness(8)};
-        var listTitle=Ui.Text("Предметы",16,true);listTitle.VerticalAlignment=VerticalAlignment.Center;listHeader.Children.Add(listTitle);
-        var add=Ui.PrimaryAsync("+",()=>AddItem(SelectedCategoryId));ToolTip.SetTip(add,"Добавить предмет");Grid.SetColumn(add,1);listHeader.Children.Add(add);
+        var listTitle=Ui.Text("Предметы",15,true);listTitle.VerticalAlignment=VerticalAlignment.Center;listHeader.Children.Add(listTitle);
+        var add=Ui.PanelButton("+",()=>AddItem(SelectedCategoryId));ToolTip.SetTip(add,"Добавить предмет");Grid.SetColumn(add,1);listHeader.Children.Add(add);
         var listPanel=new Grid{RowDefinitions=new RowDefinitions("Auto,*")};listPanel.Children.Add(listHeader);
         results.BorderThickness=new Thickness(0);results.Background=Brushes.Transparent;Grid.SetRow(results,1);listPanel.Children.Add(results);
         results.ContextMenu=new ContextMenu{ItemsSource=new[]{Command("Добавить предмет",()=>AddItem(SelectedCategoryId))}};
@@ -60,6 +60,7 @@ public sealed partial class MainWindow : Window
         searchTimer.Tick += (_,_)=>{searchTimer.Stop(); RenderResults();};
         Closing += (_,_)=> SaveLayout();
         Closed += (_,_)=> searchTimer.Stop();
+        InitializeInternalDrag();
         Reload();
     }
     private Component? Selected => results.SelectedItem as Component;
@@ -87,7 +88,7 @@ public sealed partial class MainWindow : Window
     }
     private Control BuildRow(Component c)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("72,*,Auto"), Margin = new Thickness(4) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("72,*,Auto"), Margin = new Thickness(4),Background=Brushes.Transparent,Tag=c };
         var frame = new Border { Width = 64, Height = 56, CornerRadius = GraphiteTheme.Radius, ClipToBounds = true, Background = GraphiteTheme.Surface };
         var photo = c.Attachments.FirstOrDefault(a => a.IsPhoto);
         if (photo != null && thumbs.Get(store.Resolve(photo), 128) is { } bmp)
@@ -103,7 +104,6 @@ public sealed partial class MainWindow : Window
         labels.Margin = new Thickness(GraphiteTheme.Gap, 0); Grid.SetColumn(labels, 1); grid.Children.Add(labels);
         var qty = Ui.Text(c.Quantity + " шт.", 13, true);qty.Foreground=GraphiteTheme.Accent; qty.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(qty, 2); grid.Children.Add(qty);
         grid.ContextMenu=ItemMenu(c);
-        SetupDrag(labels,"iskalka/items",()=>string.Join(",",ItemTargets(c)));
         return grid;
     }
     private void ShowDetails()

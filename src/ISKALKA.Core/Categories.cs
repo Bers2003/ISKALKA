@@ -80,10 +80,20 @@ public sealed partial class CatalogStore
         name=name.Trim();using var tx=db.BeginTransaction();var tree=new CategoryTree(Categories(tx));var current=tree.Get(id)??throw new ArgumentException("Категория не найдена.");
         ValidateCategory(tree,name,current.ParentId,id);Execute(tx,"UPDATE categories SET name=$name WHERE id=$id",("$name",name),("$id",id));tx.Commit();
     }
-    public void MoveCategory(long id,long? parent)
+    public void MoveCategory(long id,long? parent)=>MoveCategories(new[]{id},parent);
+    public void MoveCategories(IEnumerable<long> ids,long? parent)
     {
-        using var tx=db.BeginTransaction();var tree=new CategoryTree(Categories(tx));var current=tree.Get(id)??throw new ArgumentException("Категория не найдена.");
-        ValidateCategory(tree,current.Name,parent,id);Execute(tx,"UPDATE categories SET parent_id=$parent WHERE id=$id",("$parent",parent),("$id",id));tx.Commit();
+        using var tx=db.BeginTransaction();var tree=new CategoryTree(Categories(tx));
+        var selected=ids.Distinct().ToHashSet();
+        if(selected.Any(id=>tree.Get(id)==null)||parent is long p&&tree.Get(p)==null)throw new ArgumentException("Категория не найдена.");
+        var roots=tree.TopLevelSelection(selected);
+        if(parent is long dest&&roots.Any(id=>tree.Descendants(id).Contains(dest)))
+            throw new ArgumentException("Нельзя переместить категорию в саму себя или её подкатегорию.");
+        var names=new HashSet<string>(tree.Children(parent).Where(c=>!roots.Contains(c.Id)).Select(c=>c.Name),StringComparer.OrdinalIgnoreCase);
+        foreach(var id in roots)
+            if(!names.Add(tree.Get(id)!.Name))throw new ArgumentException("На целевом уровне есть одноимённая категория.");
+        foreach(var id in roots)Execute(tx,"UPDATE categories SET parent_id=$parent WHERE id=$id",("$parent",parent),("$id",id));
+        tx.Commit();
     }
     public void MoveItems(IEnumerable<long> ids,long? category)
     {
@@ -108,29 +118,39 @@ public sealed partial class CatalogStore
         foreach(var item in toDelete)Execute(tx,"DELETE FROM components WHERE id=$id",("$id",item.Id));
         tx.Commit();foreach(var a in toDelete.SelectMany(c=>c.Attachments))TryDelete(Resolve(a));
     }
-    public void DeleteCategory(long id,bool withContents)
+    public void DeleteCategory(long id,bool withContents)=>DeleteCategories(new[]{id},withContents);
+    public void DeleteCategories(IEnumerable<long> ids,bool withContents)
     {
-        var tree=new CategoryTree(Categories());var current=tree.Get(id)??throw new ArgumentException("Категория не найдена.");
-        var branch=tree.Descendants(id);
+        var all=Categories();var tree=new CategoryTree(all);var selected=ids.Distinct().ToHashSet();
+        if(selected.Any(id=>tree.Get(id)==null))throw new ArgumentException("Категория не найдена.");
+        if(selected.Count==0)return;
+        var roots=tree.TopLevelSelection(selected);
+        var branch=roots.SelectMany(tree.Descendants).ToHashSet();
         var items=withContents?List().Where(c=>c.CategoryId is long cat&&branch.Contains(cat)).ToArray():Array.Empty<Component>();
         using var tx=db.BeginTransaction();
         if(withContents)
             foreach(var item in items)Execute(tx,"DELETE FROM components WHERE id=$id",("$id",item.Id));
         else
         {
-            // Refuse ambiguous merges instead of silently losing or renaming folders.
-            foreach(var child in tree.Children(id))
+            long? SurvivingParent(long? parent)
             {
-                if(tree.Children(current.ParentId).Any(c=>c.Id!=id&&string.Equals(c.Name,child.Name,StringComparison.OrdinalIgnoreCase)))
-                    throw new ArgumentException("На верхнем уровне уже есть одноимённая подкатегория. Переименуй или перемести её перед удалением.");
-                // A child with the parent's own name must not collide with the soon-to-be-deleted parent.
+                while(parent is long id&&selected.Contains(id))parent=tree.Get(id)!.ParentId;
+                return parent;
             }
-            Execute(tx,"UPDATE components SET category_id=$parent,category='' WHERE category_id=$id",("$parent",current.ParentId),("$id",id));
-            // Temporarily move the category name out of the way, in this same transaction.
-            Execute(tx,"UPDATE categories SET name=$name WHERE id=$id",("$name",Guid.NewGuid().ToString("N")),("$id",id));
-            Execute(tx,"UPDATE categories SET parent_id=$parent WHERE parent_id=$id",("$parent",current.ParentId),("$id",id));
+            var survivors=all.Where(c=>!selected.Contains(c.Id)).Select(c=>(Category:c,Parent:SurvivingParent(c.ParentId))).ToArray();
+            foreach(var group in survivors.GroupBy(c=>c.Parent))
+                if(group.Select(c=>c.Category.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=group.Count())
+                    throw new ArgumentException("На верхнем уровне уже есть одноимённая подкатегория. Переименуй или перемести её перед удалением.");
+            // Free names held by deleted nodes before promoting any survivors.
+            foreach(var id in selected)Execute(tx,"UPDATE categories SET name=$name WHERE id=$id",("$name",Guid.NewGuid().ToString("N")),("$id",id));
+            foreach(var id in selected)
+                Execute(tx,"UPDATE components SET category_id=$parent,category='' WHERE category_id=$id",("$parent",SurvivingParent(tree.Get(id)!.ParentId)),("$id",id));
+            foreach(var c in survivors.Where(c=>c.Parent!=c.Category.ParentId))
+                Execute(tx,"UPDATE categories SET parent_id=$parent WHERE id=$id",("$parent",c.Parent),("$id",c.Category.Id));
         }
-        Execute(tx,"DELETE FROM categories WHERE id=$id",("$id",id));tx.Commit();
-        foreach(var a in items.SelectMany(c=>c.Attachments))TryDelete(Resolve(a));
+        // In preserve mode selected nodes separated by surviving ancestors are no longer
+        // descendants of the selected root, so explicitly remove every selected node.
+        foreach(var id in withContents?roots:selected)Execute(tx,"DELETE FROM categories WHERE id=$id",("$id",id));
+        tx.Commit();foreach(var a in items.SelectMany(c=>c.Attachments))TryDelete(Resolve(a));
     }
 }

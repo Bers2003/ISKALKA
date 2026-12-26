@@ -108,6 +108,22 @@ try
         Check(migrated.List().Count==1&&migrated.List().Single().Id==3&&!File.Exists(migrated.Resolve(original.Attachments.Single()))&&migrated.Categories().All(x=>x.Id!=nested&&x.Id!=child),"delete category tree and attachments only in branch");
     }
     using(var reopened=new CatalogStore(legacyDir))Check(reopened.List().Count==1&&Directory.GetFiles(legacyDir,"catalog.pre-0.2.0-*.db").Length==1,"schema 2 reopen without second migration");
+    using(var bulk=new CatalogStore(Path.Combine(root,"bulk")))
+    {
+        var a=bulk.AddCategory("A");var child=bulk.AddCategory("Child",a);var b=bulk.AddCategory("B");var dest=bulk.AddCategory("Target");
+        bulk.MoveCategories(new[]{a,child,b},dest);
+        Check(bulk.Categories().Single(c=>c.Id==a).ParentId==dest&&bulk.Categories().Single(c=>c.Id==b).ParentId==dest&&bulk.Categories().Single(c=>c.Id==child).ParentId==a,"multi-category move reduces nested selections");
+        var fail=false;try{bulk.MoveCategories(new[]{a,b},child);}catch(ArgumentException){fail=true;}
+        Check(fail&&bulk.Categories().Single(c=>c.Id==b).ParentId==dest,"multi-category invalid target rolls back");
+        var same=bulk.AddCategory("A");fail=false;try{bulk.MoveCategories(new[]{a,b},null);}catch(ArgumentException){fail=true;}
+        Check(fail&&bulk.Categories().Single(c=>c.Id==b).ParentId==dest,"multi-category name collision rolls back");
+        bulk.DeleteCategory(same,false);
+        var leaf=bulk.AddCategory("Leaf",child);var id=bulk.Save(Component.Empty with{Name="Test",CategoryId=child,Quantity=1},Array.Empty<PendingAttachment>(),Array.Empty<long>());
+        bulk.DeleteCategories(new[]{a,child},false);
+        Check(bulk.Categories().Single(c=>c.Id==leaf).ParentId==dest&&bulk.List().Single(c=>c.Id==id).CategoryId==dest&&bulk.Categories().All(c=>c.Id!=a&&c.Id!=child),"multi-category delete only promotes to nearest survivor");
+        bulk.MoveItems(new[]{id},leaf);bulk.DeleteCategories(new[]{leaf,b},true);
+        Check(bulk.List().Count==0&&bulk.Categories().Count==1&&bulk.Categories().Single().Id==dest,"multi-category delete branches");
+    }
     var moved = Path.Combine(root, "moved"); Directory.Move(dbdir, moved);
     using (var store = new CatalogStore(moved))
     {

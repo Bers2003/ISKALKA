@@ -11,6 +11,12 @@ internal static class Ui
 {
     public static TextBlock Text(string value, double size = 14, bool bold = false) => new() { Text = value, FontSize = size,
         FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap };
+    public static Button PanelButton(string text,Func<Task> click)
+    {
+        var b=AsyncButton(text,click);b.Width=32;b.Height=32;b.MinWidth=32;b.MinHeight=32;
+        b.Padding=new Thickness(0);b.HorizontalContentAlignment=HorizontalAlignment.Center;b.VerticalContentAlignment=VerticalAlignment.Center;
+        b.FontSize=16;b.FontWeight=FontWeight.SemiBold;b.CornerRadius=GraphiteTheme.Radius;b.Classes.Add("panel-action");return b;
+    }
     public static Button Primary(string text, Action click) { var b=Button(text,click); b.Classes.Add("primary");return b;}
     public static Button PrimaryAsync(string text, Func<Task> click) { var b=AsyncButton(text,click);b.Classes.Add("primary");return b;}
     public static Button Button(string text, Action click) { var b = new Button { Content = text }; b.Click += (_, _) => click(); return b; }
