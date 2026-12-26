@@ -31,9 +31,9 @@ internal static class Program
             // Valid BMP, generated for tests; no personal material in the repository.
             var photo=Path.Combine(root,"photo.bmp");using(var f=new BinaryWriter(File.Create(photo)))
             {f.Write((ushort)0x4D42);f.Write(70);f.Write(0);f.Write(54);f.Write(40);f.Write(2);f.Write(2);f.Write((ushort)1);f.Write((ushort)24);f.Write(0);f.Write(16);f.Write(0);f.Write(0);f.Write(0);f.Write(0);f.Write(new byte[16]);}
-            long rootCat=0,subCat=0,tools=0,spare=0,target=0;
-            if(args.Length==0){rootCat=store.AddCategory("Электроника");subCat=store.AddCategory("Дисплеи",rootCat);tools=store.AddCategory("A-Tools");spare=store.AddCategory("B-Spare");target=store.AddCategory("C-Target");}
-            if(args.Length==0)for(int i=0;i<54;i++)store.Save(Component.Empty with{Name=i%2==0?"Arduino Mega "+i:"Nokia 5110 "+i,Description=i%2==0?"I2C":"PCD8544",Quantity=1,CategoryId=i%2==0?rootCat:subCat},new[]{new PendingAttachment(photo,"photo.bmp",true)},Array.Empty<long>());
+            long rootCat=0,subCat=0,tools=0,spare=0,target=0,workshop=0,drawer=0,garage=0;
+            if(args.Length==0){rootCat=store.AddCategory("Электроника");subCat=store.AddCategory("Дисплеи",rootCat);tools=store.AddCategory("A-Tools");spare=store.AddCategory("B-Spare");target=store.AddCategory("C-Target");workshop=store.AddLocation("Мастерская");drawer=store.AddLocation("Ящик 3",workshop);garage=store.AddLocation("Гараж");store.AddAttribute(rootCat,"Напряжение","number","В");}
+            if(args.Length==0)for(int i=0;i<54;i++)store.Save(Component.Empty with{Name=i%2==0?"Arduino Mega "+i:"Nokia 5110 "+i,Description=i%2==0?"I2C":"PCD8544",Quantity=1,CategoryId=i%2==0?rootCat:subCat,LocationId=i%2==0?drawer:garage},new[]{new PendingAttachment(photo,"photo.bmp",true)},Array.Empty<long>());
             var expectedIndex=new SearchIndex(store.List());
             var win=new MainWindow(store);win.Show();Dispatcher.UIThread.RunJobs();
             var search=(TextBox)typeof(MainWindow).GetField("search",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
@@ -99,6 +99,17 @@ internal static class Program
                 var buttons=win.GetVisualDescendants().OfType<Button>().Where(b=>b.Classes.Contains("panel-action")).ToArray();
                 if(buttons.Length!=3||buttons.Any(b=>b.Width!=32||b.Height!=32||b.CornerRadius.TopLeft!=5||b.Classes.Contains("primary")))throw new Exception("Unified panel buttons");
                 Console.WriteLine("PASS: Real pointer Ctrl/Shift range selection, captured multi-category and multi-item drag, consistent panel buttons");
+                var switchMode=typeof(MainWindow).GetMethod("SwitchMode",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                switchMode.Invoke(win,new object[]{true});Layout();nodes[workshop].IsExpanded=true;Layout();Click(CategoryPoint(drawer));
+                var inDrawer=results.ItemsSource!.Cast<Component>().ToArray();
+                if(inDrawer.Length!=27||inDrawer.Any(c=>c.LocationId!=drawer))throw new Exception("Storage tree filter");
+                Drag(CategoryPoint(drawer),CategoryPoint(garage));
+                if(!store.Locations().Any(loc=>loc.Id==drawer&&loc.ParentId==garage)||store.List().Count(c=>c.LocationId==drawer)!=27)throw new Exception("Move storage subtree without moving individual items");
+                switchMode.Invoke(win,new object[]{false});Layout();
+                if(!nodes.ContainsKey(rootCat)||store.List().Count!=54)throw new Exception("Independent navigation tree");
+                Click(CategoryPoint(-1));
+                Console.WriteLine("PASS: Independent storage tab, location filtering and pointer-driven container move");
+
 
             }
             // The theme and selection must not depend on the OS theme or accent.

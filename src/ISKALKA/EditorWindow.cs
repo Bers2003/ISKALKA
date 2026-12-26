@@ -4,14 +4,18 @@ using Avalonia.Layout;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Iskalka.Core;
+using System.Globalization;
 namespace Iskalka;
 
 public sealed class EditorWindow : Window
 {
     private readonly CatalogStore store;
     private readonly Component item;
-    private readonly TextBox name, marking, quantity, location, description, notes;
-    private readonly ComboBox category;
+    private readonly TextBox name, marking, quantity, description, notes;
+    private readonly ComboBox category,location,unit;
+    private readonly StackPanel attributePanel=new(){Spacing=6};
+    private readonly Dictionary<long,(AttributeDefinition Def,Control Input)> attributeInputs=new();
+    private readonly Dictionary<long,AttributeValue> attributeDraft=new();
     private sealed record CategoryChoice(long? Id,string Path){public override string ToString()=>Path;}
     private readonly List<PendingAttachment> pending = new();
     private readonly HashSet<long> remove = new();
@@ -27,11 +31,16 @@ public sealed class EditorWindow : Window
         WindowChrome.Configure(this,true);
         name = Input(item.Name); marking = Input(item.Marking); var tree=new CategoryTree(store.Categories());
         var choices=new[]{new CategoryChoice(null,"Без категории")}.Concat(tree.Ordered().Select(c=>new CategoryChoice(c.Id,tree.Path(c.Id)))).ToArray();
-        category=new ComboBox{ItemsSource=choices,SelectedItem=choices.FirstOrDefault(c=>c.Id==item.CategoryId)??choices[0],HorizontalAlignment=HorizontalAlignment.Stretch,CornerRadius=GraphiteTheme.Radius}; quantity = Input(item.Quantity.ToString()); location = Input(item.Location);
+        category=new ComboBox{ItemsSource=choices,SelectedItem=choices.FirstOrDefault(c=>c.Id==item.CategoryId)??choices[0],HorizontalAlignment=HorizontalAlignment.Stretch,CornerRadius=GraphiteTheme.Radius}; quantity = Input(item.Quantity.ToString("0.######",CultureInfo.CurrentCulture));
+        unit=new ComboBox{ItemsSource=CatalogStore.Units,SelectedItem=item.Unit,HorizontalAlignment=HorizontalAlignment.Stretch,CornerRadius=GraphiteTheme.Radius};
+        var locationTree=new CategoryTree(store.Locations());var places=new[]{new CategoryChoice(null,"Без места хранения")}.Concat(locationTree.Ordered().Select(c=>new CategoryChoice(c.Id,locationTree.Path(c.Id)))).ToArray();
+        location=new ComboBox{ItemsSource=places,SelectedItem=places.FirstOrDefault(c=>c.Id==item.LocationId)??places[0],HorizontalAlignment=HorizontalAlignment.Stretch,CornerRadius=GraphiteTheme.Radius};
+        foreach(var a in item.Attributes)attributeDraft[a.DefinitionId]=a;
         description = Input(item.Description, true); notes = Input(item.Notes, true);
-        var row = new Grid {ColumnDefinitions=new ColumnDefinitions("135,*")};
-        row.Children.Add(Field("Количество",quantity));var locationField=Field("Место хранения",location);locationField.Margin=new Thickness(GraphiteTheme.Gap,0,0,0);Grid.SetColumn(locationField,1);row.Children.Add(locationField);
-        var form = Ui.Stack(Field("Название *", name), Field("Маркировка", marking), Field("Категория", category), row,
+        var row = new Grid {ColumnDefinitions=new ColumnDefinitions("*,145")};
+        row.Children.Add(Field("Количество",quantity));var unitField=Field("Единица",unit);unitField.Margin=new Thickness(GraphiteTheme.Gap,0,0,0);Grid.SetColumn(unitField,1);row.Children.Add(unitField);
+        category.SelectionChanged+=(_,_)=>RefreshAttributes();RefreshAttributes();
+        var form = Ui.Stack(Field("Название *", name), Field("Маркировка", marking), Field("Категория", category), Field("Место хранения",location),row,attributePanel,
             Field("Описание", description), Field("Примечания", notes), Ui.Text("Вложения", 18, true),
             Ui.Row(Ui.AsyncButton("+ Фото", () => Pick(true)), Ui.AsyncButton("+ Документ", () => Pick(false))),
             Ui.Text("Или перетащи файлы на форму", 13), attachmentRows);
@@ -45,6 +54,33 @@ public sealed class EditorWindow : Window
         DragDrop.SetAllowDrop(this,true);
         AddHandler(DragDrop.DragOverEvent,OnDragOver,handledEventsToo:true);
         AddHandler(DragDrop.DropEvent,OnDrop,handledEventsToo:true);
+    }
+    private void CaptureAttributes()
+    {
+        foreach(var (id,pair) in attributeInputs)
+        {
+            var value=pair.Input is TextBox input?input.Text??"":(pair.Input as ComboBox)?.SelectedItem?.ToString()??"";
+            var d=pair.Def;attributeDraft[id]=new(id,d.Name,d.Kind,d.Unit,value);
+        }
+    }
+    private void RefreshAttributes()
+    {
+        CaptureAttributes();attributeInputs.Clear();attributePanel.Children.Clear();
+        var active=store.InheritedAttributes((category.SelectedItem as CategoryChoice)?.Id);
+        var all=store.AttributeDefinitions().ToDictionary(d=>d.Id);
+        var defs=active.Concat(attributeDraft.Values.Where(v=>!string.IsNullOrWhiteSpace(v.Value)&&!active.Any(d=>d.Id==v.DefinitionId)&&all.ContainsKey(v.DefinitionId)).Select(v=>all[v.DefinitionId])).ToArray();
+        attributePanel.IsVisible=defs.Length>0;if(defs.Length==0)return;
+        attributePanel.Children.Add(Ui.Text("Характеристики",18,true));
+        foreach(var d in defs)
+        {
+            var value=attributeDraft.GetValueOrDefault(d.Id)?.Value??"";Control input;
+            if(d.Kind=="bool")input=new ComboBox{ItemsSource=new[]{"","Да","Нет"},SelectedItem=value,HorizontalAlignment=HorizontalAlignment.Stretch,CornerRadius=GraphiteTheme.Radius};
+            else input=Input(value);
+            string label=d.Name+(d.Unit.Length>0?" ("+d.Unit+")":"");
+            if(!active.Any(a=>a.Id==d.Id))label+=" · сохранённая";
+            else if(defs.Count(a=>a.Name==d.Name)>1&&d.CategoryId is long cat)label+=" · "+new CategoryTree(store.Categories()).Path(cat);
+            attributeInputs[d.Id]=(d,input);attributePanel.Children.Add(Field(label,input));
+        }
     }
     private static TextBox Input(string text, bool multiline = false) => new() { Text = text, AcceptsReturn = multiline,
         TextWrapping = multiline ? Avalonia.Media.TextWrapping.Wrap : Avalonia.Media.TextWrapping.NoWrap, MinHeight = multiline ? 80 : 32, MaxHeight = multiline ? 180 : double.PositiveInfinity };
@@ -106,9 +142,10 @@ public sealed class EditorWindow : Window
     {
         try
         {
-            if (!int.TryParse(quantity.Text, out int count) || count < 0) throw new ArgumentException("Количество должно быть целым неотрицательным числом.");
+            if (!decimal.TryParse((quantity.Text??"").Replace(',','.'),NumberStyles.AllowDecimalPoint|NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out var count)||count<0)throw new ArgumentException("Введи неотрицательное количество.");
+            CaptureAttributes();
             var updated = item with { Name = name.Text ?? "", Marking = marking.Text ?? "", Category = "", CategoryId = (category.SelectedItem as CategoryChoice)?.Id, Quantity = count,
-                Location = location.Text ?? "", Description = description.Text ?? "", Notes = notes.Text ?? "" };
+                Location = "", LocationId=(location.SelectedItem as CategoryChoice)?.Id,Unit=unit.SelectedItem as string??"шт.",Attributes=attributeDraft.Values.Where(a=>!string.IsNullOrWhiteSpace(a.Value)).ToArray(), Description = description.Text ?? "", Notes = notes.Text ?? "" };
             SavedId = store.Save(updated, pending, remove); Close();
         }
         catch (Exception e) { error.Text = e.Message; }

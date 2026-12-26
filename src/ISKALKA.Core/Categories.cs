@@ -103,14 +103,6 @@ public sealed partial class CatalogStore
             if(Execute(tx,"UPDATE components SET category_id=$cat,category='' WHERE id=$id",("$cat",category),("$id",id))!=1)throw new ArgumentException("Предмет не найден.");
         tx.Commit();
     }
-    public void ChangeQuantity(IEnumerable<long> ids,int delta)
-    {
-        using var tx=db.BeginTransaction();
-        foreach(var id in ids.Distinct())
-            if(Execute(tx,"UPDATE components SET quantity=quantity+$delta WHERE id=$id AND quantity+$delta BETWEEN 0 AND 2147483647",("$delta",delta),("$id",id))!=1)
-                throw new ArgumentException("Нельзя изменить количество: предмет отсутствует или количество выйдет за допустимый диапазон.");
-        tx.Commit();
-    }
     public void DeleteItems(IEnumerable<long> ids)
     {
         var selected=ids.Distinct().ToHashSet();var toDelete=List().Where(c=>selected.Contains(c.Id)).ToArray();

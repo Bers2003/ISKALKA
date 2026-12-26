@@ -149,7 +149,7 @@ public sealed partial class MainWindow
         if(valid&&target is long k&&nodes.TryGetValue(k,out var n)&&n.Header is Border header)
         {
             highlighted=header;header.Background=GraphiteTheme.Selection;
-            status.Text=$"Переместить {(g.Categories?"категории":"предметы")} ({g.Ids.Length}) → "+(k>0?categoryTree.Path(k):g.Categories?"В корень":"Без категории");
+            status.Text=$"Переместить {(g.Categories?(storageMode?"места":"категории"):"предметы")} ({g.Ids.Length}) → "+(k>0?categoryTree.Path(k):g.Categories?"В корень":Unassigned);
         }
         else status.Text="Перетащи выделенное на нужную категорию";
         Cursor=valid?(moveCursor??=new Cursor(StandardCursorType.SizeAll)):(noDropCursor??=new Cursor(StandardCursorType.No));
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
                 if(g.Categories)MoveCategoryGroup(g.Ids,category);
                 else
                 {
-                    store.MoveItems(g.Ids,category);categoryKey=key;categoryKeys=new(){key};Reload(g.Ids[0]);
+                    if(storageMode)store.MoveItemsToLocation(g.Ids,category);else store.MoveItems(g.Ids,category);categoryKey=key;categoryKeys=new(){key};Reload(g.Ids[0]);
                     SelectItems(g.Ids,g.Ids[0]);
                 }
             }

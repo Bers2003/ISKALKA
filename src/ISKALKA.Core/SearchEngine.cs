@@ -17,8 +17,8 @@ public sealed class SearchIndex
         entries = source.Select(c => new Entry(c, new[] {
             new Field(Normalize(c.Marking),100), new Field(Normalize(c.Name),70), new Field(Normalize(c.Category),40),
             new Field(Normalize(c.Location),30), new Field(Normalize(c.Description),20), new Field(Normalize(c.Notes),20),
-            new Field(c.Quantity.ToString(),10)
-        }.Concat(c.Attachments.Select(a=>new Field(Normalize(a.OriginalName),15))).Where(f=>f.Text.Length>0).ToArray()))
+            new Field(c.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),10),new Field(Normalize(c.Unit),10)
+        }.Concat(c.Attachments.Select(a=>new Field(Normalize(a.OriginalName),15))).Concat(c.Attributes.Select(a=>new Field(Normalize(a.Name+" "+a.Value+" "+a.Unit),30))).Where(f=>f.Text.Length>0).ToArray()))
         .OrderBy(x=>x.Item.Name,StringComparer.CurrentCultureIgnoreCase).ThenBy(x=>x.Item.Marking,StringComparer.CurrentCultureIgnoreCase).ThenBy(x=>x.Item.Id).ToArray();
     }
     private static string Normalize(string s) => s.Trim().Normalize(NormalizationForm.FormKC).ToLowerInvariant().Replace('ё','е');

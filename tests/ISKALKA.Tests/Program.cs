@@ -80,6 +80,7 @@ try
     {
         var original=migrated.List().Single(x=>x.Id==1);var electronics=original.CategoryId!.Value;
         Check(migrated.Categories().Count==1&&migrated.List().Single(x=>x.Id==2).CategoryId==electronics&&migrated.List().Single(x=>x.Id==3).CategoryId==null,"legacy categorization case-insensitive, uncategorized preserved");
+        Check(original.LocationId!=null&&original.Location=="Шкаф"&&original.Unit=="шт."&&migrated.QuantityHistory(1).Single().Reason=="Перенос старой базы","legacy location, quantity and history migration");
         Check(original.Quantity==3&&original.Notes=="заметка"&&File.ReadAllText(migrated.Resolve(original.Attachments.Single()))=="legacy attachment","legacy fields and attachments preserved");
         var backup=Directory.GetFiles(legacyDir,"catalog.pre-0.2.0-*.db").Single();
         using(var old=new SqliteConnection("Data Source="+backup+";Mode=ReadOnly;Pooling=False"))
@@ -107,7 +108,7 @@ try
         migrated.DeleteCategory(nested,true);
         Check(migrated.List().Count==1&&migrated.List().Single().Id==3&&!File.Exists(migrated.Resolve(original.Attachments.Single()))&&migrated.Categories().All(x=>x.Id!=nested&&x.Id!=child),"delete category tree and attachments only in branch");
     }
-    using(var reopened=new CatalogStore(legacyDir))Check(reopened.List().Count==1&&Directory.GetFiles(legacyDir,"catalog.pre-0.2.0-*.db").Length==1,"schema 2 reopen without second migration");
+    using(var reopened=new CatalogStore(legacyDir))Check(reopened.List().Count==1&&Directory.GetFiles(legacyDir,"catalog.pre-0.2.0-*.db").Length==1,"schema 3 reopen without second migration");
     using(var bulk=new CatalogStore(Path.Combine(root,"bulk")))
     {
         var a=bulk.AddCategory("A");var child=bulk.AddCategory("Child",a);var b=bulk.AddCategory("B");var dest=bulk.AddCategory("Target");
@@ -123,6 +124,28 @@ try
         Check(bulk.Categories().Single(c=>c.Id==leaf).ParentId==dest&&bulk.List().Single(c=>c.Id==bulkId).CategoryId==dest&&bulk.Categories().All(c=>c.Id!=a&&c.Id!=child),"multi-category delete only promotes to nearest survivor");
         bulk.MoveItems(new[]{bulkId},leaf);bulk.DeleteCategories(new[]{leaf,b},true);
         Check(bulk.List().Count==0&&bulk.Categories().Count==1&&bulk.Categories().Single().Id==dest,"multi-category delete branches");
+    }
+    using(var v3=new CatalogStore(Path.Combine(root,"v3")))
+    {
+        var workshop=v3.AddLocation("Мастерская");var garage=v3.AddLocation("Гараж");var rack=v3.AddLocation("Стеллаж",workshop);var drawer=v3.AddLocation("Ящик",rack);
+        var electronics=v3.AddCategory("Электроника");var wire=v3.AddCategory("Провода",electronics);var tools=v3.AddCategory("Инструменты");
+        var voltage=v3.AddAttribute(electronics,"Напряжение","number","В");var type=v3.AddAttribute(wire,"Тип","text","");var shield=v3.AddAttribute(electronics,"Экранирование","bool","");
+        Check(v3.InheritedAttributes(wire).Select(x=>x.Id).ToHashSet().SetEquals(new[]{voltage,type,shield}),"inherited attribute definitions");
+        var id3=v3.Save(Component.Empty with{Name="Кабель",CategoryId=wire,LocationId=drawer,Quantity=1.25m,Unit="м",Attributes=new[]{new AttributeValue(voltage,"Напряжение","number","В","12,5"),new AttributeValue(type,"Тип","text","","медный"),new AttributeValue(shield,"Экранирование","bool","","Да")}},Array.Empty<PendingAttachment>(),Array.Empty<long>());
+        var cable=v3.List().Single();Check(cable.Quantity==1.25m&&cable.Unit=="м"&&cable.Location=="Мастерская / Стеллаж / Ящик"&&cable.Attributes.Count==3,"fractional quantities, location path and typed values");
+        Check(cable.Attributes.Single(x=>x.DefinitionId==voltage).Value=="12.5"&&SearchEngine.Search(v3.List(),"медный").Count==1,"normalized numeric attributes and text search");
+        v3.ChangeQuantity(new[]{id3},0.125m);Check(v3.List().Single().Quantity==1.375m&&v3.QuantityHistory(id3).Count==2&&v3.QuantityHistory(id3)[0].Before==1.25m,"exact stock movement and history");
+        var rejected=false;try{v3.Save(cable with{Unit="шт."},Array.Empty<PendingAttachment>(),Array.Empty<long>());}catch(ArgumentException){rejected=true;}
+        Check(rejected&&v3.List().Single().Quantity==1.375m&&v3.QuantityHistory(id3).Count==2,"fractional piece rejection is atomic");
+        rejected=false;try{v3.ChangeQuantity(new[]{id3,999},1);}catch(ArgumentException){rejected=true;}
+        Check(rejected&&v3.List().Single().Quantity==1.375m&&v3.QuantityHistory(id3).Count==2,"bulk quantity rollback includes history");
+        v3.MoveLocations(new[]{rack,drawer},garage);
+        Check(v3.List().Single().Location=="Гараж / Стеллаж / Ящик"&&v3.List().Single().CategoryId==wire,"moving container updates paths without changing category");
+        v3.MoveItems(new[]{id3},tools);Check(v3.List().Single().Attributes.Count==3&&v3.List().Single().LocationId==drawer,"category moves retain attributes and physical location");
+        v3.ArchiveAttribute(voltage);Check(!v3.InheritedAttributes(wire).Any(a=>a.Id==voltage)&&v3.List().Single().Attributes.Count==3,"archive definition preserves values");
+        v3.DeleteCategory(electronics,true);Check(v3.List().Single().Attributes.Count==3,"deleting former category preserves saved attribute values");
+        v3.DeleteLocations(new[]{rack,drawer});Check(v3.List().Single().LocationId==garage&&v3.List().Single().Quantity==1.375m,"deleting locations promotes items without deleting inventory");
+        var copy=v3.Duplicate(id3);Check(v3.List().Single(c=>c.Id==copy).Attributes.Count==3&&v3.QuantityHistory(copy).Count==1,"duplicate retains attributes, starts new history");
     }
     var moved = Path.Combine(root, "moved"); Directory.Move(dbdir, moved);
     using (var store = new CatalogStore(moved))

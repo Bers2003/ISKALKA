@@ -20,7 +20,7 @@ public sealed partial class CatalogStore : IDisposable
             db.Open();
             using var version = db.CreateCommand(); version.CommandText = "PRAGMA user_version";
             var schema = Convert.ToInt32(version.ExecuteScalar());
-            if (schema > 2) throw new InvalidOperationException("База создана более новой версией ISKALKA.");
+            if (schema > 3) throw new InvalidOperationException("База создана более новой версией ISKALKA.");
             using var init = db.CreateCommand();
             init.CommandText = """
                 CREATE TABLE IF NOT EXISTS components (id INTEGER PRIMARY KEY, name TEXT NOT NULL, marking TEXT NOT NULL,
@@ -31,6 +31,7 @@ public sealed partial class CatalogStore : IDisposable
                 """;
             init.ExecuteNonQuery();
             if(schema<2) MigrateCategories(schema);
+            if(schema<3) MigrateInventory(schema);
         }
         catch { db.Dispose(); instanceLock.Dispose(); throw; }
     }
@@ -50,16 +51,17 @@ public sealed partial class CatalogStore : IDisposable
         }
         var items = new List<Component>();
         var tree = new CategoryTree(Categories());
+        var locations=new CategoryTree(Locations());var values=ReadAttributeValues();
         using (var cmd = db.CreateCommand())
         {
-            cmd.CommandText = "SELECT id,name,marking,category,quantity,location,description,notes,category_id FROM components ORDER BY id";
+            cmd.CommandText = "SELECT id,name,marking,category,quantity,location,description,notes,category_id,location_id,quantity_micro,unit FROM components ORDER BY id";
             using var rd = cmd.ExecuteReader();
             while (rd.Read())
             {
                 var id = rd.GetInt64(0);
-                var categoryId=rd.IsDBNull(8)?(long?)null:rd.GetInt64(8);
-                items.Add(new Component(id, rd.GetString(1), rd.GetString(2), tree.Path(categoryId), rd.GetInt32(4), rd.GetString(5), rd.GetString(6), rd.GetString(7),
-                    attachments.TryGetValue(id, out var list) ? list : Array.Empty<Attachment>()){CategoryId=categoryId});
+                var categoryId=rd.IsDBNull(8)?(long?)null:rd.GetInt64(8);var locationId=rd.IsDBNull(9)?(long?)null:rd.GetInt64(9);
+                items.Add(new Component(id, rd.GetString(1), rd.GetString(2), tree.Path(categoryId), FromMicro(rd.GetInt64(10)), locations.Path(locationId), rd.GetString(6), rd.GetString(7),
+                    attachments.TryGetValue(id, out var list) ? list : Array.Empty<Attachment>()){CategoryId=categoryId,LocationId=locationId,Unit=rd.GetString(11),Attributes=values.TryGetValue(id,out var attrs)?attrs:Array.Empty<AttributeValue>()});
             }
         }
         return items;
@@ -74,7 +76,7 @@ public sealed partial class CatalogStore : IDisposable
     public long Save(Component item, IReadOnlyList<PendingAttachment> pending, IReadOnlyCollection<long> remove)
     {
         if (string.IsNullOrWhiteSpace(item.Name)) throw new ArgumentException("Укажи название компонента.");
-        if (item.Quantity < 0) throw new ArgumentException("Количество не может быть отрицательным.");
+        var micro=ToMicro(item.Quantity,item.Unit);
         var staged = new List<Attachment>();
         var obsolete = new List<Attachment>();
         var committed = false;
@@ -92,17 +94,22 @@ public sealed partial class CatalogStore : IDisposable
             using var tx = db.BeginTransaction();
             var categoryId=item.CategoryId;
             if(categoryId==null&&!string.IsNullOrWhiteSpace(item.Category))categoryId=FindOrCreateLegacy(item.Category.Trim(),tx);
+            var locationId=item.LocationId;
+            if(locationId==null&&!string.IsNullOrWhiteSpace(item.Location))locationId=FindOrCreateLocation(item.Location.Trim(),tx);
+            var before=id==0?null:ReadQuantity(id,tx);
             using (var cmd = db.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = id == 0 ? "INSERT INTO components(name,marking,category,quantity,location,description,notes,category_id) VALUES($n,$m,$c,$q,$l,$d,$o,$cat) RETURNING id" :
-                    "UPDATE components SET name=$n,marking=$m,category=$c,category_id=$cat,quantity=$q,location=$l,description=$d,notes=$o WHERE id=$id RETURNING id";
+                cmd.CommandText = id == 0 ? "INSERT INTO components(name,marking,category,quantity,location,description,notes,category_id,location_id,quantity_micro,unit) VALUES($n,$m,$c,$q,$l,$d,$o,$cat,$loc,$micro,$unit) RETURNING id" :
+                    "UPDATE components SET name=$n,marking=$m,category=$c,category_id=$cat,quantity=$q,quantity_micro=$micro,unit=$unit,location_id=$loc,location=$l,description=$d,notes=$o WHERE id=$id RETURNING id";
                 if (id != 0) cmd.Parameters.AddWithValue("$id", id);
                 cmd.Parameters.AddWithValue("$n", item.Name.Trim()); cmd.Parameters.AddWithValue("$m", item.Marking.Trim());
-                cmd.Parameters.AddWithValue("$c", item.Category.Trim()); cmd.Parameters.AddWithValue("$cat",(object?)categoryId??DBNull.Value); cmd.Parameters.AddWithValue("$q", item.Quantity);
+                cmd.Parameters.AddWithValue("$c", item.Category.Trim()); cmd.Parameters.AddWithValue("$cat",(object?)categoryId??DBNull.Value); cmd.Parameters.AddWithValue("$q", (long)decimal.Truncate(item.Quantity));cmd.Parameters.AddWithValue("$micro",micro);cmd.Parameters.AddWithValue("$unit",item.Unit);cmd.Parameters.AddWithValue("$loc",(object?)locationId??DBNull.Value);
                 cmd.Parameters.AddWithValue("$l", item.Location.Trim()); cmd.Parameters.AddWithValue("$d", item.Description.Trim()); cmd.Parameters.AddWithValue("$o", item.Notes.Trim());
                 id = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Карточка не найдена."));
             }
+            SaveAttributeValues(id,item.Attributes,tx);
+            if(before==null||before.Value.Micro!=micro||before.Value.Unit!=item.Unit)RecordQuantity(id,before,micro,item.Unit,before==null?"Создание":"Редактирование",tx);
             foreach (var aid in remove.Distinct())
             {
                 using var cmd = db.CreateCommand(); cmd.Transaction = tx;
