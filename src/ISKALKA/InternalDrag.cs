@@ -42,7 +42,7 @@ public sealed partial class MainWindow
     }
     private long? CategoryAt(Point point,bool headerOnly)
     {
-        if(collapsed||!categoryView.IsVisible||categoryView.TranslatePoint(new Point(),this) is not Point origin||
+        if(!categoryView.IsVisible||categoryView.TranslatePoint(new Point(),this) is not Point origin||
             !new Rect(origin,categoryView.Bounds.Size).Contains(point))return null;
         foreach(var id in VisibleCategoryKeys())
         {

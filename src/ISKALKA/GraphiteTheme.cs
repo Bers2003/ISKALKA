@@ -23,8 +23,8 @@ internal static class GraphiteTheme
     public static readonly IBrush Muted = Brush("#B9B9B9");
     public static readonly IBrush Accent = new SolidColorBrush(AccentColor);
     public static readonly IBrush AccentText = Brush("#1C1C1C");
-    public static readonly IBrush Selection = Brush("#626262");
-    public static readonly IBrush SelectedRow = Brush("#454545");
+    public static readonly IBrush Selection = Border;
+    public static readonly IBrush SelectedRow = Border;
     public static readonly IBrush HoverRow = Brush("#383838");
     public static readonly IBrush Error = Brush("#FF9D9D");
     private static BitmapHolder? icon;
@@ -48,14 +48,23 @@ internal static class GraphiteTheme
             ChromeAltLow=C("#DFDFDF"),ChromeBlackHigh=C("#151515"),ChromeBlackMedium=C("#191919"),ChromeBlackMediumLow=C("#2B2B2B"),ChromeBlackLow=C("#484848"),
             ChromeDisabledHigh=C("#484848"),ChromeDisabledLow=C("#858585"),ChromeGray=C("#858585"),ChromeHigh=C("#484848"),ChromeLow=C("#191919"),ChromeMedium=C("#2B2B2B"),ChromeMediumLow=C("#262626"),ChromeWhite=C("#F3F3F3"),ListLow=C("#383838"),ListMedium=C("#454545"),ErrorText=C("#FF9D9D")};
         app.Styles.Add(fluent);
+        // All selected states are the same neutral frame color, including hovered/pressed tree rows.
+        foreach(var state in new[]{"Selected","SelectedPointerOver","SelectedPressed","SelectedDisabled"})
+        {
+            app.Resources["TreeViewItemBackground"+state]=SelectedRow;
+            app.Resources["TreeViewItemForeground"+state]=Foreground;
+            app.Resources["TreeViewItemBorderBrush"+state]=SelectedRow;
+        }
         app.Styles.Add(new Style(x=>x.OfType<Window>()){Setters={new Setter(Window.BackgroundProperty,Canvas),new Setter(Window.ForegroundProperty,Foreground)}});
         app.Styles.Add(new Style(x=>x.OfType<TextBox>()){Setters={new Setter(TextBox.BackgroundProperty,Input),new Setter(TextBox.ForegroundProperty,Foreground),new Setter(TextBox.BorderBrushProperty,Border),new Setter(TextBox.SelectionBrushProperty,Selection),new Setter(TextBox.SelectionForegroundBrushProperty,Brushes.White),new Setter(TextBox.CaretBrushProperty,Accent),new Setter(TextBox.PaddingProperty,new Thickness(10,6)),new Setter(TextBox.CornerRadiusProperty,Radius)}});
         // Explicit selection colors are independent of Windows system accent and high-level theme defaults.
         app.Styles.Add(new Style(x=>x.OfType<ListBox>()){Setters={new Setter(ListBox.BackgroundProperty,Input),new Setter(ListBox.BorderBrushProperty,Border),new Setter(ListBox.BorderThicknessProperty,new Thickness(1)),new Setter(ListBox.CornerRadiusProperty,Radius)}});
-        app.Styles.Add(new Style(x=>x.OfType<ListBoxItem>()){Setters={new Setter(ListBoxItem.HorizontalContentAlignmentProperty,Avalonia.Layout.HorizontalAlignment.Stretch),new Setter(ListBoxItem.PaddingProperty,new Thickness(6)),new Setter(ListBoxItem.CornerRadiusProperty,Radius)}});
-        app.Styles.Add(new Style(x=>x.OfType<ListBoxItem>().Class(":selected").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter")){Setters={new Setter(ContentPresenter.BackgroundProperty,SelectedRow),new Setter(ContentPresenter.ForegroundProperty,Foreground)}});
+        app.Styles.Add(new Style(x=>x.OfType<ListBoxItem>()){Setters={new Setter(ListBoxItem.HorizontalContentAlignmentProperty,Avalonia.Layout.HorizontalAlignment.Stretch),new Setter(ListBoxItem.PaddingProperty,new Thickness(6)),new Setter(ListBoxItem.CornerRadiusProperty,new CornerRadius(0))}});
+        app.Styles.Add(new Style(x=>x.OfType<ListBoxItem>().Class(":selected").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter")){Setters={new Setter(ContentPresenter.BackgroundProperty,SelectedRow),new Setter(ContentPresenter.ForegroundProperty,Foreground),new Setter(ContentPresenter.CornerRadiusProperty,new CornerRadius(0))}});
         app.Styles.Add(new Style(x=>x.OfType<ListBoxItem>().Class(":pointerover").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter")){Setters={new Setter(ContentPresenter.BackgroundProperty,HoverRow)}});
         app.Styles.Add(new Style(x=>x.OfType<ListBoxItem>().Class(":selected").Class(":pointerover").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter")){Setters={new Setter(ContentPresenter.BackgroundProperty,SelectedRow)}});
+        app.Styles.Add(new Style(x=>x.OfType<TreeViewItem>()){Setters={new Setter(TreeViewItem.CornerRadiusProperty,new CornerRadius(0))}});
+        app.Styles.Add(new Style(x=>x.OfType<TreeViewItem>().Class(":selected")){Setters={new Setter(TreeViewItem.BackgroundProperty,SelectedRow),new Setter(TreeViewItem.ForegroundProperty,Foreground)}});
         app.Styles.Add(new Style(x=>x.OfType<Button>()){Setters={new Setter(Button.PaddingProperty,new Thickness(12,7)),new Setter(Button.CornerRadiusProperty,Radius)}});
         app.Styles.Add(new Style(x=>x.OfType<Button>().Class("panel-action")){Setters={new Setter(Button.BackgroundProperty,Brush("#454545")),new Setter(Button.ForegroundProperty,Foreground),new Setter(Button.BorderBrushProperty,Border)}});
         app.Styles.Add(new Style(x=>x.OfType<Button>().Class("primary")){Setters={new Setter(Button.BackgroundProperty,Accent),new Setter(Button.ForegroundProperty,AccentText),new Setter(Button.BorderBrushProperty,Accent),new Setter(Button.FontWeightProperty,FontWeight.SemiBold)}});

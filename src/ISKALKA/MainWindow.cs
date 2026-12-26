@@ -14,6 +14,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly CatalogStore store;
     private readonly TextBox search = new() { Watermark = "Поиск по всем полям…" };
+    private readonly Button clearSearch = new(){Content="×",Width=28,Height=28,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),FontSize=20,Focusable=false,IsVisible=false,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,3,0)};
     private readonly ListBox results = new(){SelectionMode=SelectionMode.Multiple};
     private readonly Grid host = new();
     private readonly Grid catalog = new() { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
@@ -29,20 +30,21 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.3.0"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.3.1"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(GraphiteTheme.Gap) };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
         var logo=new Image{Source=GraphiteTheme.Logo,Width=32,Height=32,Stretch=Stretch.Uniform};
         var brand=Ui.Row(logo,Ui.Text("ISKALKA",24,true));brand.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(brand);
-        search.Margin = new Thickness(GraphiteTheme.Gap, 0); Grid.SetColumn(search, 1); header.Children.Add(search);
-        var toggle=Ui.Button("Дерево",ToggleCategories);Grid.SetColumn(toggle,2);header.Children.Add(toggle);
+        search.Margin = new Thickness(GraphiteTheme.Gap,0,0,0); Grid.SetColumn(search, 1); header.Children.Add(search);
+        search.InnerRightContent=clearSearch;ToolTip.SetTip(clearSearch,"Очистить поиск");
+        clearSearch.Click+=(_,_)=>{search.Text="";searchTimer.Stop();RenderResults();search.Focus();};
         // ListBox virtualizes its data template; only visible rows decode thumbnails.
         results.ItemTemplate = new FuncDataTemplate<Component>((c,_)=>c is null?new Border():BuildRow(c), supportsRecycling:false);
         body = new Grid { ColumnDefinitions = new ColumnDefinitions("220,8,2*,8,3*"),Margin=new Thickness(GraphiteTheme.Gap,0,GraphiteTheme.Gap,0) };
         body.ColumnDefinitions[0].MinWidth=150;body.ColumnDefinitions[2].MinWidth=230;body.ColumnDefinitions[4].MinWidth=320;
-        categoryFrame=BuildCategoryPanel();body.Children.Add(categoryFrame);
-        categorySplitter=Splitter();Grid.SetColumn(categorySplitter,1);body.Children.Add(categorySplitter);
+        body.Children.Add(BuildCategoryPanel());
+        var categorySplitter=Splitter();Grid.SetColumn(categorySplitter,1);body.Children.Add(categorySplitter);
         var listHeader=new Grid{ColumnDefinitions=new ColumnDefinitions("*,Auto"),Margin=new Thickness(8)};
         var listTitle=Ui.Text("Предметы",15,true);listTitle.VerticalAlignment=VerticalAlignment.Center;listHeader.Children.Add(listTitle);
         var add=Ui.PanelButton("+",()=>AddItem(SelectedNavigationId));ToolTip.SetTip(add,"Добавить предмет");Grid.SetColumn(add,1);listHeader.Children.Add(add);
@@ -56,7 +58,7 @@ public sealed partial class MainWindow : Window
         LoadLayout();
         catalog.Children.Add(header); Grid.SetRow(body, 1); catalog.Children.Add(body); status.Margin = new Thickness(GraphiteTheme.Gap); status.Foreground=GraphiteTheme.Muted; Grid.SetRow(status, 2); catalog.Children.Add(status); host.Children.Add(catalog); Content = host;
         results.SelectionChanged += (_, _) => { if (!refreshing) ShowDetails(); };
-        search.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
+        search.TextChanged += (_, _) => { clearSearch.IsVisible=!string.IsNullOrEmpty(search.Text);searchTimer.Stop(); searchTimer.Start(); };
         searchTimer.Tick += (_,_)=>{if(gesture!=null)return;searchTimer.Stop(); RenderResults();};
         Closing += (_,_)=> SaveLayout();
         Closed += (_,_)=> searchTimer.Stop();

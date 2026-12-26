@@ -20,10 +20,7 @@ public sealed partial class MainWindow
     private bool rebuildingTree;
     private long categoryKey=-1; // -1 all, 0 uncategorized, positive category ID
     private Grid body=null!;
-    private Border categoryFrame=null!;
-    private GridSplitter categorySplitter=null!;
     private double categoryWidth=220;
-    private bool collapsed;
     private bool storageMode;
     private Button categoryTab=null!,storageTab=null!;
     private sealed record NavSnapshot(long Key,long[] Selected,long[] Expanded);
@@ -37,10 +34,11 @@ public sealed partial class MainWindow
     private void SwitchMode(bool storage)
     {
         if(storageMode==storage)return;CancelGesture();
-        var current=Snapshot();storageMode=storage;categoryKey=otherNavigation.Key;categoryKeys=otherNavigation.Selected.ToHashSet();savedExpanded=otherNavigation.Expanded.ToHashSet();
+        var selected=Selected;var current=Snapshot();storageMode=storage;categoryKey=otherNavigation.Key;categoryKeys=otherNavigation.Selected.ToHashSet();savedExpanded=otherNavigation.Expanded.ToHashSet();
         otherNavigation=current;categoryAnchor=null;
+        if(selected!=null){categoryKey=ItemNode(selected)??0;categoryKeys=new(){categoryKey};}
         rebuildingTree=true;try{categoryView.Items.Clear();nodes.Clear();}finally{rebuildingTree=false;}
-        UpdateTabs();RebuildCategories();RenderResults();
+        UpdateTabs();RebuildCategories();RenderResults(selected?.Id);
     }
     private void UpdateTabs()
     {
@@ -60,35 +58,23 @@ public sealed partial class MainWindow
                 var ratio=Math.Clamp(layout.ListRatio,0.28,0.65);
                 body.ColumnDefinitions[2].Width=new GridLength(ratio,GridUnitType.Star);
                 body.ColumnDefinitions[4].Width=new GridLength(1-ratio,GridUnitType.Star);
-                collapsed=layout.Collapsed;storageMode=layout.StorageMode;otherNavigation=layout.Other??otherNavigation;
+                storageMode=layout.StorageMode;otherNavigation=layout.Other??otherNavigation;
             }
         }
         catch(Exception e){CrashLog.Write(e);}
-        ApplyCategoryVisibility();UpdateTabs();
+        body.ColumnDefinitions[0].Width=new GridLength(categoryWidth);UpdateTabs();
     }
     private void SaveLayout()
     {
         try
         {
-            if(!collapsed&&body.ColumnDefinitions[0].ActualWidth>=150)categoryWidth=body.ColumnDefinitions[0].ActualWidth;
+            if(body.ColumnDefinitions[0].ActualWidth>=150)categoryWidth=body.ColumnDefinitions[0].ActualWidth;
             var a=body.ColumnDefinitions[2].ActualWidth;var b=body.ColumnDefinitions[4].ActualWidth;
             var expanded=nodes.Where(x=>x.Key>0&&x.Value.IsExpanded).Select(x=>x.Key).ToArray();
-            var value=new LayoutState(categoryWidth,a+b>0?a/(a+b):0.4,collapsed,categoryKey,expanded,categoryKeys.ToArray(),storageMode,otherNavigation);
+            var value=new LayoutState(categoryWidth,a+b>0?a/(a+b):0.4,false,categoryKey,expanded,categoryKeys.ToArray(),storageMode,otherNavigation);
             var temp=LayoutPath+".tmp";File.WriteAllText(temp,JsonSerializer.Serialize(value));File.Move(temp,LayoutPath,true);
         }
         catch(Exception e){CrashLog.Write(e);}
-    }
-    private void ToggleCategories()
-    {
-        if(!collapsed&&body.ColumnDefinitions[0].ActualWidth>=150)categoryWidth=body.ColumnDefinitions[0].ActualWidth;
-        collapsed=!collapsed;ApplyCategoryVisibility();
-    }
-    private void ApplyCategoryVisibility()
-    {
-        categoryFrame.IsVisible=!collapsed;categorySplitter.IsVisible=!collapsed;
-        body.ColumnDefinitions[0].MinWidth=collapsed?0:150;
-        body.ColumnDefinitions[0].Width=new GridLength(collapsed?0:categoryWidth);
-        body.ColumnDefinitions[1].Width=new GridLength(collapsed?0:GraphiteTheme.Gap);
     }
     private static GridSplitter Splitter()=>new(){Width=GraphiteTheme.Gap,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext};
     private static Border PanelFrame(Control content,IBrush brush)=>new(){Child=content,Background=brush,BorderBrush=GraphiteTheme.Border,BorderThickness=new Thickness(1),CornerRadius=GraphiteTheme.Radius,ClipToBounds=true};
@@ -100,10 +86,10 @@ public sealed partial class MainWindow
         var more=Ui.PanelButton("⋯",()=>Task.CompletedTask);more.Margin=new Thickness(4,0,0,0);
         ToolTip.SetTip(more,"Действия с выбранным узлом");
         more.Click+=(_,_)=>{more.ContextMenu=CategoryMenu(categoryKey);more.ContextMenu.Open(more);};Grid.SetColumn(more,2);heading.Children.Add(more);
-        var tabs=new Grid{ColumnDefinitions=new ColumnDefinitions("*,*"),Margin=new Thickness(6,0,6,6)};
+        var tabs=new Grid{ColumnDefinitions=new ColumnDefinitions("*,4,*"),Margin=new Thickness(8,0,8,8)};
         categoryTab=Ui.Button("Категории",()=>SwitchMode(false));storageTab=Ui.Button("Места хранения",()=>SwitchMode(true));
         foreach(var b in new[]{categoryTab,storageTab}){b.Padding=new Thickness(4,6);b.HorizontalAlignment=HorizontalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.FontSize=12;b.Content=new TextBlock{Text=b.Content?.ToString(),TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center};}
-        tabs.Children.Add(categoryTab);Grid.SetColumn(storageTab,1);tabs.Children.Add(storageTab);
+        tabs.Children.Add(categoryTab);Grid.SetColumn(storageTab,2);tabs.Children.Add(storageTab);
         var panel=new Grid{RowDefinitions=new RowDefinitions("Auto,Auto,*")};panel.Children.Add(heading);Grid.SetRow(tabs,1);panel.Children.Add(tabs);Grid.SetRow(categoryView,2);panel.Children.Add(categoryView);
         categoryView.SelectionChanged+=(_,_)=>{
             if(rebuildingTree)return;
@@ -163,9 +149,9 @@ public sealed partial class MainWindow
     private TreeViewItem BuildNode(long key,string title)
     {
         var text=Ui.Text(title,13);text.TextWrapping=TextWrapping.NoWrap;text.TextTrimming=TextTrimming.CharacterEllipsis;
-        var header=new Border{Child=text,Background=Brushes.Transparent,CornerRadius=GraphiteTheme.Radius,Padding=new Thickness(3,2)};
+        var header=new Border{Child=text,Background=Brushes.Transparent,CornerRadius=new CornerRadius(0),Padding=new Thickness(3,2)};
         ToolTip.SetTip(header,title);
-        var node=new TreeViewItem{Header=header,Tag=key,Padding=new Thickness(4),CornerRadius=GraphiteTheme.Radius};
+        var node=new TreeViewItem{Header=header,Tag=key,Padding=new Thickness(4),CornerRadius=new CornerRadius(0)};
         node.ContextMenu=CategoryMenu(key);nodes[key]=node;
         return node;
     }

@@ -35,6 +35,7 @@ internal static class Program
             if(args.Length==0){rootCat=store.AddCategory("Электроника");subCat=store.AddCategory("Дисплеи",rootCat);tools=store.AddCategory("A-Tools");spare=store.AddCategory("B-Spare");target=store.AddCategory("C-Target");workshop=store.AddLocation("Мастерская");drawer=store.AddLocation("Ящик 3",workshop);garage=store.AddLocation("Гараж");store.AddAttribute(rootCat,"Напряжение","number","В");}
             if(args.Length==0)for(int i=0;i<54;i++)store.Save(Component.Empty with{Name=i%2==0?"Arduino Mega "+i:"Nokia 5110 "+i,Description=i%2==0?"I2C":"PCD8544",Quantity=1,CategoryId=i%2==0?rootCat:subCat,LocationId=i%2==0?drawer:garage},new[]{new PendingAttachment(photo,"photo.bmp",true)},Array.Empty<long>());
             var expectedIndex=new SearchIndex(store.List());
+            if(args.Length==0)File.WriteAllText(Path.Combine(dataDirectory,"layout.json"),"{\"CategoryWidth\":220,\"ListRatio\":0.4,\"Collapsed\":true,\"CategoryKey\":-1,\"Expanded\":[]}");
             var win=new MainWindow(store);win.Show();Dispatcher.UIThread.RunJobs();
             var search=(TextBox)typeof(MainWindow).GetField("search",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
             var results=(ListBox)typeof(MainWindow).GetField("results",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
@@ -97,10 +98,19 @@ internal static class Program
                 if(!store.List().Where(c=>c.Id==first.Id||c.Id==second.Id||c.Id==third.Id).All(c=>c.CategoryId==target))throw new Exception("Multi-item pointer drag did not move all three items");
                 Click(CategoryPoint(-1));
                 var buttons=win.GetVisualDescendants().OfType<Button>().Where(b=>b.Classes.Contains("panel-action")).ToArray();
+                if(tree.Bounds.Width<=0||!tree.IsVisible||win.GetVisualDescendants().OfType<Button>().Any(b=>Equals(b.Content,"Дерево")))throw new Exception("Navigation should remain visible even with old collapsed layout");
+                var categoryTab=(Button)typeof(MainWindow).GetField("categoryTab",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                var storageTab=(Button)typeof(MainWindow).GetField("storageTab",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                double gap=storageTab.TranslatePoint(new Point(),win)!.Value.X-categoryTab.TranslatePoint(new Point(),win)!.Value.X-categoryTab.Bounds.Width;
+                if(Math.Abs(gap-4)>0.1)throw new Exception("Navigation tab spacing");
                 if(buttons.Length!=3||buttons.Any(b=>b.Width!=32||b.Height!=32||b.CornerRadius.TopLeft!=5||b.Classes.Contains("primary")))throw new Exception("Unified panel buttons");
                 Console.WriteLine("PASS: Real pointer Ctrl/Shift range selection, captured multi-category and multi-item drag, consistent panel buttons");
                 var switchMode=typeof(MainWindow).GetMethod("SwitchMode",BindingFlags.Instance|BindingFlags.NonPublic)!;
-                switchMode.Invoke(win,new object[]{true});Layout();nodes[workshop].IsExpanded=true;Layout();Click(CategoryPoint(drawer));
+                var selectedForStorage=store.List().First(c=>c.LocationId==drawer);
+                results.SelectedItem=results.ItemsSource!.Cast<Component>().Single(c=>c.Id==selectedForStorage.Id);Layout();
+                Click(Center(storageTab));
+                if(!SelectedCategories().SequenceEqual(new[]{drawer})||(results.SelectedItem as Component)?.Id!=selectedForStorage.Id)throw new Exception("Storage tab must follow selected item");
+                nodes[workshop].IsExpanded=true;Layout();Click(CategoryPoint(drawer));
                 var inDrawer=results.ItemsSource!.Cast<Component>().ToArray();
                 if(inDrawer.Length!=27||inDrawer.Any(c=>c.LocationId!=drawer))throw new Exception("Storage tree filter");
                 Drag(CategoryPoint(drawer),CategoryPoint(garage));
@@ -108,13 +118,27 @@ internal static class Program
                 switchMode.Invoke(win,new object[]{false});Layout();
                 if(!nodes.ContainsKey(rootCat)||store.List().Count!=54)throw new Exception("Independent navigation tree");
                 Click(CategoryPoint(-1));
+                var clear=(Button)typeof(MainWindow).GetField("clearSearch",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                search.Text="PCD8544";render.Invoke(win,new object?[]{null});Layout();
+                if(!clear.IsVisible||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Clear search button visible with query");
+                Click(Center(clear));
+                if(!string.IsNullOrEmpty(search.Text)||clear.IsVisible||results.ItemsSource!.Cast<Component>().Count()!=54||!search.IsFocused)throw new Exception("Clear button reset");
+                Click(CategoryPoint(rootCat));search.Text="несуществующее";render.Invoke(win,new object?[]{null});Layout();Click(Center(clear));
+                if(!SelectedCategories().SequenceEqual(new[]{rootCat})||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=rootCat&&c.CategoryId!=subCat))throw new Exception("Clear search must preserve tree filter");
+                Layout();
+                var row=win.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault(n=>n.IsSelected);
+                if(row==null||row.CornerRadius.TopLeft!=0||nodes[rootCat].CornerRadius.TopLeft!=0)throw new Exception("Square selected rows");
+                var selectedPresenter=row.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().FirstOrDefault(n=>n.Name=="PART_ContentPresenter");
+                if(selectedPresenter?.Background is not Avalonia.Media.ISolidColorBrush rowBrush||rowBrush.Color!=Avalonia.Media.Color.Parse("#484848"))throw new Exception("Selected item color");
+                Click(CategoryPoint(-1));
+                Console.WriteLine("PASS: Clear search, preserved tree filter, fixed navigation, equal spacing and square selected rows");
                 Console.WriteLine("PASS: Independent storage tab, location filtering and pointer-driven container move");
 
 
             }
             // The theme and selection must not depend on the OS theme or accent.
             if(win.ActualThemeVariant!=Avalonia.Styling.ThemeVariant.Dark||win.Icon==null)throw new Exception("Dark theme or window icon missing");
-            if(search.SelectionBrush is not Avalonia.Media.ISolidColorBrush selection||selection.Color!=Avalonia.Media.Color.Parse("#626262"))throw new Exception("Search selection background");
+            if(search.SelectionBrush is not Avalonia.Media.ISolidColorBrush selection||selection.Color!=Avalonia.Media.Color.Parse("#484848"))throw new Exception("Search selection background");
             if(search.SelectionForegroundBrush is not Avalonia.Media.ISolidColorBrush foreground||foreground.Color!=Avalonia.Media.Colors.White)throw new Exception("Search selection foreground");
             search.Text="";render.Invoke(win,new object?[]{null});Dispatcher.UIThread.RunJobs();
             var capture=Environment.GetEnvironmentVariable("ISKALKA_TEST_SCREENSHOTS");
@@ -159,7 +183,7 @@ internal static class Program
             var marking=(TextBox)typeof(EditorWindow).GetField("marking",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(editor)!;
             marking.Text="TXS0108E / HW-221";marking.Focus();marking.SelectionStart=0;marking.SelectionEnd=marking.Text.Length;
             Dispatcher.UIThread.RunJobs();
-            if(marking.SelectionBrush is not Avalonia.Media.ISolidColorBrush editorSelection||editorSelection.Color!=Avalonia.Media.Color.Parse("#626262"))throw new Exception("Editor selection background");
+            if(marking.SelectionBrush is not Avalonia.Media.ISolidColorBrush editorSelection||editorSelection.Color!=Avalonia.Media.Color.Parse("#484848"))throw new Exception("Editor selection background");
             if(capture!=null){using var frame=editor.CaptureRenderedFrame();frame?.Save(Path.Combine(capture,"editor.png"));}
             editor.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: Dark theme, icon, text selection and secondary window configuration");
             win.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: 165 rapid query/selection cycles with image attachments (headless UI)");
