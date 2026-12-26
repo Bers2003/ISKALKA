@@ -14,7 +14,7 @@ internal static class WindowChrome
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     public static void Configure(Window window,bool secondary=false)
     {
-        window.Icon=DeepBlueTheme.Icon;
+        window.Icon=GraphiteTheme.Icon;
         if(secondary)window.ShowInTaskbar=false;
         // Native system frame remains resizable; secondary windows retain their close box only.
         window.Opened+=(_,_)=>ApplyNative(window,secondary);
@@ -28,7 +28,7 @@ internal static class WindowChrome
             var hwnd=handle.Handle;int enabled=1;
             if(DwmSetWindowAttribute(hwnd,20,ref enabled,4)!=0)DwmSetWindowAttribute(hwnd,19,ref enabled,4);
             // Windows 11 supports explicit caption and text colors; older systems retain native dark chrome.
-            int caption=0x2E1B11,text=0xFCF5F1;
+            int caption=0x222222,text=0xF3F3F3;
             DwmSetWindowAttribute(hwnd,35,ref caption,4);DwmSetWindowAttribute(hwnd,36,ref text,4);
             if(secondary)
             {

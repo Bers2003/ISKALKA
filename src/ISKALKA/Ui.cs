@@ -33,26 +33,6 @@ internal static class Ui
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (Exception e) { await Error(owner, e); }
     }
-    public static async Task ViewPhoto(Window owner,string path,string name)
-    {
-        try
-        {
-            if(!File.Exists(path))throw new FileNotFoundException("Фото не найдено: "+path);
-            Bitmap bitmap; using(var stream=File.OpenRead(path))bitmap=new Bitmap(stream);
-            var viewer=new Window{Title=name,Width=1000,Height=760,MinWidth=420,MinHeight=300,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-            WindowChrome.Configure(viewer,true);
-            var content=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};
-            void Fit()=>content.Content=new Image{Source=bitmap,Stretch=Stretch.Uniform};
-            void Original()=>content.Content=new ScrollViewer{HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                Content=new Image{Source=bitmap,Width=bitmap.PixelSize.Width,Height=bitmap.PixelSize.Height,Stretch=Stretch.None,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top}};
-            var toolbar=Row(Button("По размеру окна",Fit),Button("100%",Original),AsyncButton("Открыть в системе",()=>Open(viewer,path)),Text($"{bitmap.PixelSize.Width} × {bitmap.PixelSize.Height}"));toolbar.Margin=new Thickness(12);
-            var grid=new Grid{RowDefinitions=new RowDefinitions("Auto,*")};grid.Children.Add(toolbar);Grid.SetRow(content,1);grid.Children.Add(content);viewer.Content=grid;Fit();
-            // No explicit disposal while the compositor may still be using this image.
-            await viewer.ShowDialog(owner);
-        }
-        catch(Exception e){await Error(owner,e);}
-    }
     public static async Task<int> AttachmentType(Window owner,string name,bool photoSuggested)
     {
         var w=new Window{Title="Тип вложения",Width=470,SizeToContent=SizeToContent.Height,CanResize=false,WindowStartupLocation=WindowStartupLocation.CenterOwner};

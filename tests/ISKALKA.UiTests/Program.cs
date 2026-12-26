@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Iskalka;
@@ -47,17 +48,52 @@ internal static class Program
             }
             // The theme and selection must not depend on the OS theme or accent.
             if(win.ActualThemeVariant!=Avalonia.Styling.ThemeVariant.Dark||win.Icon==null)throw new Exception("Dark theme or window icon missing");
-            if(search.SelectionBrush is not Avalonia.Media.ISolidColorBrush selection||selection.Color!=Avalonia.Media.Color.Parse("#205CA5"))throw new Exception("Search selection background");
+            if(search.SelectionBrush is not Avalonia.Media.ISolidColorBrush selection||selection.Color!=Avalonia.Media.Color.Parse("#626262"))throw new Exception("Search selection background");
             if(search.SelectionForegroundBrush is not Avalonia.Media.ISolidColorBrush foreground||foreground.Color!=Avalonia.Media.Colors.White)throw new Exception("Search selection foreground");
             search.Text="";render.Invoke(win,new object?[]{null});Dispatcher.UIThread.RunJobs();
             var capture=Environment.GetEnvironmentVariable("ISKALKA_TEST_SCREENSHOTS");
             if(capture!=null){Directory.CreateDirectory(capture);using var frame=win.CaptureRenderedFrame();frame?.Save(Path.Combine(capture,"main.png"));}
-            var sample=store.List().First();var editor=new EditorWindow(store,sample);editor.Show();Dispatcher.UIThread.RunJobs();
+            // The lightbox is in the existing window, shows no controls until right-click,
+            // switches to the original size, and closes on a left click.
+            var sample=store.List().First();
+            var attached=sample.Attachments.FirstOrDefault(a=>a.IsPhoto);
+            if(attached!=null)
+            {
+                var overlayField=typeof(MainWindow).GetField("photoOverlay",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                var show=typeof(MainWindow).GetMethod("ShowPhoto",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                ((Task)show.Invoke(win,new object[]{store.Resolve(attached),attached.OriginalName})!).GetAwaiter().GetResult();
+                Dispatcher.UIThread.RunJobs();win.CaptureRenderedFrame()?.Dispose();
+                var overlay=(Control?)overlayField.GetValue(win)??throw new Exception("Photo overlay missing");
+                if(TopLevel.GetTopLevel(overlay)!=win)throw new Exception("Photo opened in a different window");
+                var menu=(Border)overlay.GetType().GetField("menu",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(overlay)!;
+                var content=(ContentControl)overlay.GetType().GetField("photoContent",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(overlay)!;
+                if(menu.IsVisible||content.Content is not Image)throw new Exception("Photo should open without menu in fit mode");
+                var point=new Point(150,150);
+                win.MouseDown(point,MouseButton.Right);win.MouseUp(point,MouseButton.Right);Dispatcher.UIThread.RunJobs();
+                if(!menu.IsVisible)throw new Exception("Right-click menu did not appear");
+                var pixelButton=menu.GetVisualDescendants().OfType<Button>().First(b=>Equals(b.Content,"100% · оригинал"));
+                // Routed click exercises the same command as pointer interaction.
+                pixelButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                if(menu.IsVisible||content.Content is not ScrollViewer)throw new Exception("Original size command failed");
+                win.MouseDown(point,MouseButton.Right);win.MouseUp(point,MouseButton.Right);Dispatcher.UIThread.RunJobs();
+                if(!menu.IsVisible)throw new Exception("Right-click menu did not reopen");
+                var fitButton=menu.GetVisualDescendants().OfType<Button>().First(b=>Equals(b.Content,"По размеру окна"));
+                fitButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));Dispatcher.UIThread.RunJobs();
+                if(menu.IsVisible||content.Content is not Image)throw new Exception("Fit command failed");
+                win.MouseDown(new Point(win.Bounds.Width/2,win.Bounds.Height/2),MouseButton.Left);
+                win.MouseUp(new Point(win.Bounds.Width/2,win.Bounds.Height/2),MouseButton.Left);Dispatcher.UIThread.RunJobs();
+                if(overlayField.GetValue(win)!=null)throw new Exception("Left click did not close the photo");
+                Console.WriteLine("PASS: In-window photo overlay, right-click menu, original/fit modes, left-click close");
+            }
+            if(win.Background is not Avalonia.Media.ISolidColorBrush bg||bg.Color!=Avalonia.Media.Color.Parse("#222222"))throw new Exception("Graphite palette");
+            if(search.CornerRadius.TopLeft!=5||results.CornerRadius.TopLeft!=5)throw new Exception("Uniform corner radius");
+            var editorSample=sample;var editor=new EditorWindow(store,editorSample);editor.Show();Dispatcher.UIThread.RunJobs();
             if(editor.ShowInTaskbar||editor.Icon==null||editor.ActualThemeVariant!=Avalonia.Styling.ThemeVariant.Dark)throw new Exception("Secondary window configuration");
             var marking=(TextBox)typeof(EditorWindow).GetField("marking",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(editor)!;
             marking.Text="TXS0108E / HW-221";marking.Focus();marking.SelectionStart=0;marking.SelectionEnd=marking.Text.Length;
             Dispatcher.UIThread.RunJobs();
-            if(marking.SelectionBrush is not Avalonia.Media.ISolidColorBrush editorSelection||editorSelection.Color!=Avalonia.Media.Color.Parse("#205CA5"))throw new Exception("Editor selection background");
+            if(marking.SelectionBrush is not Avalonia.Media.ISolidColorBrush editorSelection||editorSelection.Color!=Avalonia.Media.Color.Parse("#626262"))throw new Exception("Editor selection background");
             if(capture!=null){using var frame=editor.CaptureRenderedFrame();frame?.Save(Path.Combine(capture,"editor.png"));}
             editor.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: Dark theme, icon, text selection and secondary window configuration");
             win.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: 165 rapid query/selection cycles with image attachments (headless UI)");

@@ -26,17 +26,17 @@ public sealed class EditorWindow : Window
         name = Input(item.Name); marking = Input(item.Marking); category = Input(item.Category); quantity = Input(item.Quantity.ToString()); location = Input(item.Location);
         description = Input(item.Description, true); notes = Input(item.Notes, true);
         var row = new Grid {ColumnDefinitions=new ColumnDefinitions("135,*")};
-        row.Children.Add(Field("Количество",quantity));var locationField=Field("Место хранения",location);locationField.Margin=new Thickness(12,0,0,0);Grid.SetColumn(locationField,1);row.Children.Add(locationField);
+        row.Children.Add(Field("Количество",quantity));var locationField=Field("Место хранения",location);locationField.Margin=new Thickness(GraphiteTheme.Gap,0,0,0);Grid.SetColumn(locationField,1);row.Children.Add(locationField);
         var form = Ui.Stack(Field("Название *", name), Field("Маркировка", marking), Field("Категория", category), row,
             Field("Описание", description), Field("Примечания", notes), Ui.Text("Вложения", 18, true),
             Ui.Row(Ui.AsyncButton("+ Фото", () => Pick(true)), Ui.AsyncButton("+ Документ", () => Pick(false))),
             Ui.Text("Или перетащи файлы на форму", 13), attachmentRows);
-        form.Margin = new Thickness(16);
+        form.Margin = new Thickness(GraphiteTheme.Gap);
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         root.Children.Add(new ScrollViewer { Content = form });
-        error.Foreground=DeepBlueTheme.Error;
+        error.Foreground=GraphiteTheme.Error;
         var actions=Ui.Row(Ui.Button("Отмена", () => Close()),Ui.Primary("Сохранить",Save));actions.HorizontalAlignment=HorizontalAlignment.Right;
-        var footer = new Border{Background=DeepBlueTheme.Surface,BorderBrush=DeepBlueTheme.Border,BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(16),Child=Ui.Stack(error,actions)};
+        var footer = new Border{Background=GraphiteTheme.Surface,BorderBrush=GraphiteTheme.Border,BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(GraphiteTheme.Gap),Child=Ui.Stack(error,actions)};
         Grid.SetRow(footer, 1); root.Children.Add(footer); Content = root; RenderAttachments();
         DragDrop.SetAllowDrop(this,true);
         AddHandler(DragDrop.DragOverEvent,OnDragOver,handledEventsToo:true);

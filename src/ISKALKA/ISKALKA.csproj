@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <AssemblyName>ISKALKA</AssemblyName><Version>0.1.2</Version><ApplicationIcon>Assets/iskalka.ico</ApplicationIcon><PublishTrimmed>false</PublishTrimmed>
+    <AssemblyName>ISKALKA</AssemblyName><Version>0.1.3</Version><ApplicationIcon>Assets/iskalka.ico</ApplicationIcon><PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/iskalka.png" />

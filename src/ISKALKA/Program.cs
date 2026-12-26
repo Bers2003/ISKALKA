@@ -11,7 +11,7 @@ internal static class Program
 }
 public sealed class App : Application
 {
-    public override void Initialize() => DeepBlueTheme.Apply(this);
+    public override void Initialize() => GraphiteTheme.Apply(this);
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
