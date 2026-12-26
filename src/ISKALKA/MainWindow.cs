@@ -2,17 +2,19 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Iskalka.Core;
 namespace Iskalka;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private readonly CatalogStore store;
     private readonly TextBox search = new() { Watermark = "Поиск по всем полям…" };
-    private readonly ListBox results = new();
+    private readonly ListBox results = new(){SelectionMode=SelectionMode.Multiple};
     private readonly Grid host = new();
     private readonly Grid catalog = new() { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
     private PhotoOverlay? photoOverlay;
@@ -27,26 +29,36 @@ public sealed class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.1.3"; Width = 1120; Height = 730; MinWidth = 780; MinHeight = 480;
+        Title = "ISKALKA 0.2.0"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(GraphiteTheme.Gap) };
         var logo=new Image{Source=GraphiteTheme.Logo,Width=32,Height=32,Stretch=Stretch.Uniform};
         var brand=Ui.Row(logo,Ui.Text("ISKALKA",24,true));brand.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(brand);
         search.Margin = new Thickness(GraphiteTheme.Gap, 0); Grid.SetColumn(search, 1); header.Children.Add(search);
-        var add = Ui.PrimaryAsync("+ Добавить", () => Edit(Component.Empty)); Grid.SetColumn(add, 2); header.Children.Add(add);
+        var toggle=Ui.Button("Категории",ToggleCategories);Grid.SetColumn(toggle,2);header.Children.Add(toggle);
         // ListBox virtualizes its data template; only visible rows decode thumbnails.
         results.ItemTemplate = new FuncDataTemplate<Component>((c,_)=>c is null?new Border():BuildRow(c), supportsRecycling:false);
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,Auto,3*"),Margin=new Thickness(GraphiteTheme.Gap,0,GraphiteTheme.Gap,0) };
-        var resultFrame=new Border{BorderBrush=GraphiteTheme.Border,BorderThickness=new Thickness(1),CornerRadius=GraphiteTheme.Radius,Background=GraphiteTheme.Input,ClipToBounds=true,Child=results};
-        results.BorderThickness=new Thickness(0);results.Background=Brushes.Transparent;body.Children.Add(resultFrame);
-        var divider = new Border { Width = GraphiteTheme.Gap }; Grid.SetColumn(divider, 1); body.Children.Add(divider);
-        var scroll = new ScrollViewer { Content = details, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
-        var detailFrame=new Border{Background=GraphiteTheme.Surface,BorderBrush=GraphiteTheme.Border,BorderThickness=new Thickness(1),CornerRadius=GraphiteTheme.Radius,ClipToBounds=true,Child=scroll};Grid.SetColumn(detailFrame,2);body.Children.Add(detailFrame);
+        body = new Grid { ColumnDefinitions = new ColumnDefinitions("220,8,2*,8,3*"),Margin=new Thickness(GraphiteTheme.Gap,0,GraphiteTheme.Gap,0) };
+        body.ColumnDefinitions[0].MinWidth=150;body.ColumnDefinitions[2].MinWidth=230;body.ColumnDefinitions[4].MinWidth=320;
+        categoryFrame=BuildCategoryPanel();body.Children.Add(categoryFrame);
+        categorySplitter=Splitter();Grid.SetColumn(categorySplitter,1);body.Children.Add(categorySplitter);
+        var listHeader=new Grid{ColumnDefinitions=new ColumnDefinitions("*,Auto"),Margin=new Thickness(8)};
+        var listTitle=Ui.Text("Предметы",16,true);listTitle.VerticalAlignment=VerticalAlignment.Center;listHeader.Children.Add(listTitle);
+        var add=Ui.PrimaryAsync("+",()=>AddItem(SelectedCategoryId));ToolTip.SetTip(add,"Добавить предмет");Grid.SetColumn(add,1);listHeader.Children.Add(add);
+        var listPanel=new Grid{RowDefinitions=new RowDefinitions("Auto,*")};listPanel.Children.Add(listHeader);
+        results.BorderThickness=new Thickness(0);results.Background=Brushes.Transparent;Grid.SetRow(results,1);listPanel.Children.Add(results);
+        results.ContextMenu=new ContextMenu{ItemsSource=new[]{Command("Добавить предмет",()=>AddItem(SelectedCategoryId))}};
+        var resultFrame=PanelFrame(listPanel,GraphiteTheme.Input);Grid.SetColumn(resultFrame,2);body.Children.Add(resultFrame);
+        var divider=Splitter();Grid.SetColumn(divider,3);body.Children.Add(divider);
+        var scroll=new ScrollViewer{Content=details,VerticalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto};
+        var detailFrame=PanelFrame(scroll,GraphiteTheme.Surface);Grid.SetColumn(detailFrame,4);body.Children.Add(detailFrame);
+        LoadLayout();
         catalog.Children.Add(header); Grid.SetRow(body, 1); catalog.Children.Add(body); status.Margin = new Thickness(GraphiteTheme.Gap); status.Foreground=GraphiteTheme.Muted; Grid.SetRow(status, 2); catalog.Children.Add(status); host.Children.Add(catalog); Content = host;
         results.SelectionChanged += (_, _) => { if (!refreshing) ShowDetails(); };
         search.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
         searchTimer.Tick += (_,_)=>{searchTimer.Stop(); RenderResults();};
+        Closing += (_,_)=> SaveLayout();
         Closed += (_,_)=> searchTimer.Stop();
         Reload();
     }
@@ -54,6 +66,7 @@ public sealed class MainWindow : Window
     private void Reload(long? selected = null)
     {
         searchTimer.Stop(); items = store.List(); index = new SearchIndex(items); displayed = null;
+        RebuildCategories();
         RenderResults(selected);
     }
     private void RenderResults(long? selected = null)
@@ -62,11 +75,11 @@ public sealed class MainWindow : Window
         try
         {
             var hits = index.Search(search.Text ?? "");
-            var visible = hits.Select(h=>h.Item).ToArray();
+            var visible = hits.Select(h=>h.Item).Where(InSelectedCategory).ToArray();
             refreshing = true;
             results.ItemsSource=visible;
             results.SelectedItem=visible.FirstOrDefault(c=>c.Id==selected)??visible.FirstOrDefault();
-            status.Text = $"Найдено: {hits.Count}  ·  Всего: {items.Count}";
+            status.Text = $"Найдено: {visible.Length}  ·  Всего: {items.Count}";
         }
         catch(Exception e) { CrashLog.Write(e); status.Text="Ошибка поиска: "+e.Message; }
         finally { refreshing=false; }
@@ -89,6 +102,8 @@ public sealed class MainWindow : Window
         var labels = Ui.Stack(Ui.Text(c.Name, 15, true), subtitle);labels.Spacing=3;labels.VerticalAlignment=VerticalAlignment.Center;
         labels.Margin = new Thickness(GraphiteTheme.Gap, 0); Grid.SetColumn(labels, 1); grid.Children.Add(labels);
         var qty = Ui.Text(c.Quantity + " шт.", 13, true);qty.Foreground=GraphiteTheme.Accent; qty.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(qty, 2); grid.Children.Add(qty);
+        grid.ContextMenu=ItemMenu(c);
+        SetupDrag(labels,"iskalka/items",()=>string.Join(",",ItemTargets(c)));
         return grid;
     }
     private void ShowDetails()
@@ -96,7 +111,7 @@ public sealed class MainWindow : Window
         var c=Selected;
         if(c!=null&&ReferenceEquals(c,displayed))return;
         displayed=c; details.Children.Clear();
-        if(c==null){details.Children.Add(Ui.Text(items.Count==0?"Каталог пуст. Добавь первый компонент.":"Нет совпадений. Измени запрос.",17));return;}
+        if(c==null){details.Children.Add(Ui.Text(items.Count==0?"Каталог пуст. Добавь первый предмет.":"Нет предметов в выбранной категории или по запросу.",17));return;}
         details.Children.Add(Ui.Text(c.Name,25,true));
         if(c.Marking.Length>0){var marking=Ui.Text(c.Marking,16,true);marking.Foreground=GraphiteTheme.Accent;details.Children.Add(marking);}
         var photos=c.Attachments.Where(x=>x.IsPhoto).ToArray();
@@ -105,10 +120,7 @@ public sealed class MainWindow : Window
         AddInfo(info,"Количество",c.Quantity+" шт."); AddInfo(info,"Категория",c.Category);AddInfo(info,"Место хранения",c.Location);
         if(photos.Length>0){var first=PhotoButton(photos[0],320,168);first.Margin=new Thickness(0,0,GraphiteTheme.Gap,0);summary.Children.Add(first);Grid.SetColumn(info,1);}
         summary.Children.Add(info);details.Children.Add(summary);
-        details.Children.Add(Ui.Row(Ui.PrimaryAsync("Редактировать",()=>Edit(c)),Ui.AsyncButton("Дублировать",async()=>
-        {try{var id=store.Duplicate(c.Id); search.Text="";Reload(id);}catch(Exception e){await Ui.Error(this,e);}}),
-        Ui.AsyncButton("Удалить",async()=>{if(!await Ui.Confirm(this,"Удаление",$"Удалить «{c.Name}» и его вложения?"))return;
-            try{store.Delete(c.Id);Reload();}catch(Exception e){await Ui.Error(this,e);}})));
+        details.Children.Add(Ui.PrimaryAsync("Редактировать",()=>Edit(c)));
         AddInfo(details,"Описание",c.Description);AddInfo(details,"Примечания",c.Notes);
         if(photos.Length>0)
         {
@@ -157,5 +169,5 @@ public sealed class MainWindow : Window
         if(photoOverlay!=null){host.Children.Remove(photoOverlay);photoOverlay=null;}
         catalog.IsEnabled=true;search.Focus();
     }
-    private async Task Edit(Component c){var w=new EditorWindow(store,c); await w.ShowDialog(this);if(w.SavedId is long id){search.Text="";Reload(id);}}
+    private async Task Edit(Component c){var w=new EditorWindow(store,c); await w.ShowDialog(this);if(w.SavedId is long id){search.Text="";var saved=store.List().FirstOrDefault(x=>x.Id==id);if(saved!=null&&!InSelectedCategory(saved))categoryKey=saved.CategoryId??0;Reload(id);}}
 }

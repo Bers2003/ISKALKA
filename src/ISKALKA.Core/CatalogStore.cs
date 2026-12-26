@@ -1,7 +1,7 @@
 using Microsoft.Data.Sqlite;
 namespace Iskalka.Core;
 
-public sealed class CatalogStore : IDisposable
+public sealed partial class CatalogStore : IDisposable
 {
     private readonly SqliteConnection db;
     private readonly FileStream instanceLock;
@@ -19,7 +19,8 @@ public sealed class CatalogStore : IDisposable
         {
             db.Open();
             using var version = db.CreateCommand(); version.CommandText = "PRAGMA user_version";
-            if (Convert.ToInt32(version.ExecuteScalar()) > 1) throw new InvalidOperationException("База создана более новой версией ISKALKA.");
+            var schema = Convert.ToInt32(version.ExecuteScalar());
+            if (schema > 2) throw new InvalidOperationException("База создана более новой версией ISKALKA.");
             using var init = db.CreateCommand();
             init.CommandText = """
                 CREATE TABLE IF NOT EXISTS components (id INTEGER PRIMARY KEY, name TEXT NOT NULL, marking TEXT NOT NULL,
@@ -27,9 +28,9 @@ public sealed class CatalogStore : IDisposable
                   description TEXT NOT NULL, notes TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS attachments (id INTEGER PRIMARY KEY, component_id INTEGER NOT NULL REFERENCES components(id) ON DELETE CASCADE,
                   original_name TEXT NOT NULL, stored_name TEXT NOT NULL UNIQUE, is_photo INTEGER NOT NULL CHECK(is_photo IN (0,1)));
-                PRAGMA user_version = 1;
                 """;
             init.ExecuteNonQuery();
+            if(schema<2) MigrateCategories(schema);
         }
         catch { db.Dispose(); instanceLock.Dispose(); throw; }
     }
@@ -48,15 +49,17 @@ public sealed class CatalogStore : IDisposable
             }
         }
         var items = new List<Component>();
+        var tree = new CategoryTree(Categories());
         using (var cmd = db.CreateCommand())
         {
-            cmd.CommandText = "SELECT id,name,marking,category,quantity,location,description,notes FROM components ORDER BY id";
+            cmd.CommandText = "SELECT id,name,marking,category,quantity,location,description,notes,category_id FROM components ORDER BY id";
             using var rd = cmd.ExecuteReader();
             while (rd.Read())
             {
                 var id = rd.GetInt64(0);
-                items.Add(new(id, rd.GetString(1), rd.GetString(2), rd.GetString(3), rd.GetInt32(4), rd.GetString(5), rd.GetString(6), rd.GetString(7),
-                    attachments.TryGetValue(id, out var list) ? list : Array.Empty<Attachment>()));
+                var categoryId=rd.IsDBNull(8)?(long?)null:rd.GetInt64(8);
+                items.Add(new Component(id, rd.GetString(1), rd.GetString(2), tree.Path(categoryId), rd.GetInt32(4), rd.GetString(5), rd.GetString(6), rd.GetString(7),
+                    attachments.TryGetValue(id, out var list) ? list : Array.Empty<Attachment>()){CategoryId=categoryId});
             }
         }
         return items;
@@ -87,14 +90,16 @@ public sealed class CatalogStore : IDisposable
                 File.Copy(file.SourcePath, Resolve(attachment), false);
             }
             using var tx = db.BeginTransaction();
+            var categoryId=item.CategoryId;
+            if(categoryId==null&&!string.IsNullOrWhiteSpace(item.Category))categoryId=FindOrCreateLegacy(item.Category.Trim(),tx);
             using (var cmd = db.CreateCommand())
             {
                 cmd.Transaction = tx;
-                cmd.CommandText = id == 0 ? "INSERT INTO components(name,marking,category,quantity,location,description,notes) VALUES($n,$m,$c,$q,$l,$d,$o) RETURNING id" :
-                    "UPDATE components SET name=$n,marking=$m,category=$c,quantity=$q,location=$l,description=$d,notes=$o WHERE id=$id RETURNING id";
+                cmd.CommandText = id == 0 ? "INSERT INTO components(name,marking,category,quantity,location,description,notes,category_id) VALUES($n,$m,$c,$q,$l,$d,$o,$cat) RETURNING id" :
+                    "UPDATE components SET name=$n,marking=$m,category=$c,category_id=$cat,quantity=$q,location=$l,description=$d,notes=$o WHERE id=$id RETURNING id";
                 if (id != 0) cmd.Parameters.AddWithValue("$id", id);
                 cmd.Parameters.AddWithValue("$n", item.Name.Trim()); cmd.Parameters.AddWithValue("$m", item.Marking.Trim());
-                cmd.Parameters.AddWithValue("$c", item.Category.Trim()); cmd.Parameters.AddWithValue("$q", item.Quantity);
+                cmd.Parameters.AddWithValue("$c", item.Category.Trim()); cmd.Parameters.AddWithValue("$cat",(object?)categoryId??DBNull.Value); cmd.Parameters.AddWithValue("$q", item.Quantity);
                 cmd.Parameters.AddWithValue("$l", item.Location.Trim()); cmd.Parameters.AddWithValue("$d", item.Description.Trim()); cmd.Parameters.AddWithValue("$o", item.Notes.Trim());
                 id = Convert.ToInt64(cmd.ExecuteScalar() ?? throw new InvalidOperationException("Карточка не найдена."));
             }

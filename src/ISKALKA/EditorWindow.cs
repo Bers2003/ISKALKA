@@ -10,7 +10,9 @@ public sealed class EditorWindow : Window
 {
     private readonly CatalogStore store;
     private readonly Component item;
-    private readonly TextBox name, marking, category, quantity, location, description, notes;
+    private readonly TextBox name, marking, quantity, location, description, notes;
+    private readonly ComboBox category;
+    private sealed record CategoryChoice(long? Id,string Path){public override string ToString()=>Path;}
     private readonly List<PendingAttachment> pending = new();
     private readonly HashSet<long> remove = new();
     private bool processingDrop;
@@ -20,10 +22,12 @@ public sealed class EditorWindow : Window
     public EditorWindow(CatalogStore store, Component item)
     {
         this.store = store; this.item = item;
-        Title = item.Id == 0 ? "Новый компонент" : "Редактирование компонента";
+        Title = item.Id == 0 ? "Новый предмет" : "Редактирование предмета";
         Width = 650; Height = 760; MinWidth = 480; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         WindowChrome.Configure(this,true);
-        name = Input(item.Name); marking = Input(item.Marking); category = Input(item.Category); quantity = Input(item.Quantity.ToString()); location = Input(item.Location);
+        name = Input(item.Name); marking = Input(item.Marking); var tree=new CategoryTree(store.Categories());
+        var choices=new[]{new CategoryChoice(null,"Без категории")}.Concat(tree.Ordered().Select(c=>new CategoryChoice(c.Id,tree.Path(c.Id)))).ToArray();
+        category=new ComboBox{ItemsSource=choices,SelectedItem=choices.FirstOrDefault(c=>c.Id==item.CategoryId)??choices[0],HorizontalAlignment=HorizontalAlignment.Stretch,CornerRadius=GraphiteTheme.Radius}; quantity = Input(item.Quantity.ToString()); location = Input(item.Location);
         description = Input(item.Description, true); notes = Input(item.Notes, true);
         var row = new Grid {ColumnDefinitions=new ColumnDefinitions("135,*")};
         row.Children.Add(Field("Количество",quantity));var locationField=Field("Место хранения",location);locationField.Margin=new Thickness(GraphiteTheme.Gap,0,0,0);Grid.SetColumn(locationField,1);row.Children.Add(locationField);
@@ -103,7 +107,7 @@ public sealed class EditorWindow : Window
         try
         {
             if (!int.TryParse(quantity.Text, out int count) || count < 0) throw new ArgumentException("Количество должно быть целым неотрицательным числом.");
-            var updated = item with { Name = name.Text ?? "", Marking = marking.Text ?? "", Category = category.Text ?? "", Quantity = count,
+            var updated = item with { Name = name.Text ?? "", Marking = marking.Text ?? "", Category = "", CategoryId = (category.SelectedItem as CategoryChoice)?.Id, Quantity = count,
                 Location = location.Text ?? "", Description = description.Text ?? "", Notes = notes.Text ?? "" };
             SavedId = store.Save(updated, pending, remove); Close();
         }

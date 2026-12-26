@@ -30,7 +30,9 @@ internal static class Program
             // Valid BMP, generated for tests; no personal material in the repository.
             var photo=Path.Combine(root,"photo.bmp");using(var f=new BinaryWriter(File.Create(photo)))
             {f.Write((ushort)0x4D42);f.Write(70);f.Write(0);f.Write(54);f.Write(40);f.Write(2);f.Write(2);f.Write((ushort)1);f.Write((ushort)24);f.Write(0);f.Write(16);f.Write(0);f.Write(0);f.Write(0);f.Write(0);f.Write(new byte[16]);}
-            if(args.Length==0)for(int i=0;i<54;i++)store.Save(Component.Empty with{Name=i%2==0?"Arduino Mega "+i:"Nokia 5110 "+i,Description=i%2==0?"I2C":"PCD8544",Quantity=1},new[]{new PendingAttachment(photo,"photo.bmp",true)},Array.Empty<long>());
+            long rootCat=0,subCat=0;
+            if(args.Length==0){rootCat=store.AddCategory("Электроника");subCat=store.AddCategory("Дисплеи",rootCat);}
+            if(args.Length==0)for(int i=0;i<54;i++)store.Save(Component.Empty with{Name=i%2==0?"Arduino Mega "+i:"Nokia 5110 "+i,Description=i%2==0?"I2C":"PCD8544",Quantity=1,CategoryId=i%2==0?rootCat:subCat},new[]{new PendingAttachment(photo,"photo.bmp",true)},Array.Empty<long>());
             var expectedIndex=new SearchIndex(store.List());
             var win=new MainWindow(store);win.Show();Dispatcher.UIThread.RunJobs();
             var search=(TextBox)typeof(MainWindow).GetField("search",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
@@ -45,6 +47,20 @@ internal static class Program
                 if(args.Length==0&&(q=="ардуино"||q=="PCD8544")&&items.Length!=27)throw new Exception("Search count: "+q);
                 if(q=="нет совпадений"&&items.Length!=0)throw new Exception("Empty result count");
                 if(items.Length>1){results.SelectedIndex=items.Length-1;Dispatcher.UIThread.RunJobs();}
+            }
+            if(args.Length==0)
+            {
+                var tree=(TreeView)typeof(MainWindow).GetField("categoryView",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                var nodes=(Dictionary<long,TreeViewItem>)typeof(MainWindow).GetField("nodes",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                search.Text="";nodes[rootCat].IsExpanded=true;tree.SelectedItem=nodes[subCat];Dispatcher.UIThread.RunJobs();render.Invoke(win,new object?[]{null});
+                if(results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Nested category filter");
+                search.Text="ардуино";render.Invoke(win,new object?[]{null});if(results.ItemsSource!.Cast<Component>().Any())throw new Exception("Search must respect selected branch");
+                tree.SelectedItem=nodes[rootCat];Dispatcher.UIThread.RunJobs();search.Text="";render.Invoke(win,new object?[]{null});
+                if(results.ItemsSource!.Cast<Component>().Count()!=54)throw new Exception("Parent must include descendants");
+                var menu=nodes[subCat].ContextMenu??throw new Exception("Category context menu missing");
+                if(!menu.ItemsSource!.Cast<object>().OfType<MenuItem>().Any(m=>Equals(m.Header,"Удалить категорию")))throw new Exception("Delete category command missing");
+                tree.SelectedItem=nodes[-1];Dispatcher.UIThread.RunJobs();
+                Console.WriteLine("PASS: Category tree, nested and parent filters, context menu");
             }
             // The theme and selection must not depend on the OS theme or accent.
             if(win.ActualThemeVariant!=Avalonia.Styling.ThemeVariant.Dark||win.Icon==null)throw new Exception("Dark theme or window icon missing");

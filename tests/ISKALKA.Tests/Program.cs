@@ -1,4 +1,5 @@
 using Iskalka.Core;
+using Microsoft.Data.Sqlite;
 var passed = 0;
 void Check(bool ok, string test) { if (!ok) throw new Exception("FAILED: " + test); Console.WriteLine("PASS: " + test); passed++; }
 var component = Component.Empty with { Id = 1, Name = "Модуль АЦП", Marking = "ADS1115", Category = "Модули", Quantity = 5, Location = "Шкаф 2", Description = "I2C, 16 бит", Notes = "запас" };
@@ -62,6 +63,51 @@ try
         var rejected = false; try { store.Save(original with { Quantity = -1 }, Array.Empty<PendingAttachment>(), Array.Empty<long>()); } catch (ArgumentException) { rejected = true; }
         Check(rejected, "negative quantity validation");
     }
+    // Category changes and migration are tested on isolated databases, never on a user's inventory.
+    var legacyDir=Path.Combine(root,"legacy");Directory.CreateDirectory(legacyDir);Directory.CreateDirectory(Path.Combine(legacyDir,"attachments"));
+    File.WriteAllText(Path.Combine(legacyDir,"attachments","existing.pdf"),"legacy attachment");
+    using(var old=new SqliteConnection("Data Source="+Path.Combine(legacyDir,"catalog.db")+";Pooling=False"))
+    {
+        old.Open();using var cmd=old.CreateCommand();cmd.CommandText="""
+            CREATE TABLE components(id INTEGER PRIMARY KEY,name TEXT NOT NULL,marking TEXT NOT NULL,category TEXT NOT NULL,quantity INTEGER NOT NULL CHECK(quantity>=0),location TEXT NOT NULL,description TEXT NOT NULL,notes TEXT NOT NULL);
+            CREATE TABLE attachments(id INTEGER PRIMARY KEY,component_id INTEGER NOT NULL REFERENCES components(id) ON DELETE CASCADE,original_name TEXT NOT NULL,stored_name TEXT NOT NULL UNIQUE,is_photo INTEGER NOT NULL);
+            INSERT INTO components VALUES(1,'Модуль','A','Электроника',3,'Шкаф','I2C','заметка'),(2,'Инструмент','','электроника',1,'','',''),(3,'Без категории','','',2,'','','');
+            INSERT INTO attachments VALUES(1,1,'original.pdf','existing.pdf',0);
+            PRAGMA user_version=1;
+            """;cmd.ExecuteNonQuery();
+    }
+    using(var migrated=new CatalogStore(legacyDir))
+    {
+        var original=migrated.List().Single(x=>x.Id==1);var electronics=original.CategoryId!.Value;
+        Check(migrated.Categories().Count==1&&migrated.List().Single(x=>x.Id==2).CategoryId==electronics&&migrated.List().Single(x=>x.Id==3).CategoryId==null,"legacy categorization case-insensitive, uncategorized preserved");
+        Check(original.Quantity==3&&original.Notes=="заметка"&&File.ReadAllText(migrated.Resolve(original.Attachments.Single()))=="legacy attachment","legacy fields and attachments preserved");
+        var backup=Directory.GetFiles(legacyDir,"catalog.pre-0.2.0-*.db").Single();
+        using(var old=new SqliteConnection("Data Source="+backup+";Mode=ReadOnly;Pooling=False"))
+        {old.Open();using var cmd=old.CreateCommand();cmd.CommandText="PRAGMA user_version";Check(Convert.ToInt32(cmd.ExecuteScalar())==1,"pre-migration SQLite backup");}
+        var sensors=migrated.AddCategory("Датчики",electronics);var tools=migrated.AddCategory("Инструменты");
+        migrated.MoveItems(new long[]{1,2},sensors);
+        Check(migrated.List().Count(x=>x.CategoryId==sensors)==2&&migrated.List().Single(x=>x.Id==1).Category=="Электроника / Датчики","atomic multi-item move and path");
+        Check(SearchEngine.Search(migrated.List(),"Датчики").Count==2,"category path searchable");
+        migrated.RenameCategory(sensors,"Модули");migrated.MoveCategory(sensors,tools);
+        Check(migrated.List().Single(x=>x.Id==1).Category=="Инструменты / Модули","rename and move subtree");
+        bool cycle=false;try{migrated.MoveCategory(tools,sensors);}catch(ArgumentException){cycle=true;}
+        Check(cycle&&new CategoryTree(migrated.Categories()).Descendants(tools).Contains(sensors),"reject category cycle");
+        bool duplicateName=false;try{migrated.AddCategory("модули",tools);}catch(ArgumentException){duplicateName=true;}
+        Check(duplicateName,"reject duplicate sibling name ignoring case");
+        bool failedMove=false;try{migrated.MoveItems(new long[]{1,999},electronics);}catch(ArgumentException){failedMove=true;}
+        Check(failedMove&&migrated.List().Single(x=>x.Id==1).CategoryId==sensors,"multi-item move rollback");
+        migrated.ChangeQuantity(new long[]{1,2},1);
+        Check(migrated.List().Single(x=>x.Id==1).Quantity==4&&migrated.List().Single(x=>x.Id==2).Quantity==2,"multi-item quantity");
+        migrated.DeleteCategory(tools,false);
+        Check(migrated.Categories().Single(x=>x.Id==sensors).ParentId==null&&migrated.List().Single(x=>x.Id==1).CategoryId==sensors,"delete category only promotes children");
+        var nested=migrated.AddCategory("Вложенная",sensors);migrated.MoveItems(new long[]{2},nested);
+        migrated.DeleteCategory(sensors,false);
+        Check(migrated.List().Single(x=>x.Id==1).CategoryId==null&&migrated.List().Single(x=>x.Id==2).CategoryId==nested&&File.Exists(migrated.Resolve(original.Attachments.Single())),"delete category only preserves direct items and files");
+        migrated.MoveItems(new long[]{1},nested);var child=migrated.AddCategory("Подветка",nested);migrated.MoveItems(new long[]{2},child);
+        migrated.DeleteCategory(nested,true);
+        Check(migrated.List().Count==1&&migrated.List().Single().Id==3&&!File.Exists(migrated.Resolve(original.Attachments.Single()))&&migrated.Categories().All(x=>x.Id!=nested&&x.Id!=child),"delete category tree and attachments only in branch");
+    }
+    using(var reopened=new CatalogStore(legacyDir))Check(reopened.List().Count==1&&Directory.GetFiles(legacyDir,"catalog.pre-0.2.0-*.db").Length==1,"schema 2 reopen without second migration");
     var moved = Path.Combine(root, "moved"); Directory.Move(dbdir, moved);
     using (var store = new CatalogStore(moved))
     {
