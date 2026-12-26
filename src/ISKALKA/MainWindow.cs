@@ -57,7 +57,7 @@ public sealed partial class MainWindow : Window
         catalog.Children.Add(header); Grid.SetRow(body, 1); catalog.Children.Add(body); status.Margin = new Thickness(GraphiteTheme.Gap); status.Foreground=GraphiteTheme.Muted; Grid.SetRow(status, 2); catalog.Children.Add(status); host.Children.Add(catalog); Content = host;
         results.SelectionChanged += (_, _) => { if (!refreshing) ShowDetails(); };
         search.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
-        searchTimer.Tick += (_,_)=>{searchTimer.Stop(); RenderResults();};
+        searchTimer.Tick += (_,_)=>{if(gesture!=null)return;searchTimer.Stop(); RenderResults();};
         Closing += (_,_)=> SaveLayout();
         Closed += (_,_)=> searchTimer.Stop();
         InitializeInternalDrag();

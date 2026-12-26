@@ -83,8 +83,10 @@ internal static class Program
                 if(!SelectedCategories().SequenceEqual(new[]{tools,spare}.Order()))throw new Exception("Category Shift range");
                 Drag(CategoryPoint(tools),CategoryPoint(target));
                 if(!store.Categories().Where(c=>c.Id==tools||c.Id==spare).All(c=>c.ParentId==target))throw new Exception("Multi-category pointer drag did not move both categories");
-                Click(CategoryPoint(-1));search.Text="";render.Invoke(win,new object?[]{null});Layout();
-                var visibleRows=win.GetVisualDescendants().OfType<Grid>().Where(g=>g.Tag is Component&&g.Bounds.Height>0).OrderBy(g=>g.TranslatePoint(new Point(),win)?.Y??double.MaxValue).Take(3).ToArray();
+                Click(CategoryPoint(-1));search.Text="";render.Invoke(win,new object?[]{null});
+                ((DispatcherTimer)typeof(MainWindow).GetField("searchTimer",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!).Stop();Layout();
+                var listTop=results.TranslatePoint(new Point(),win)!.Value.Y;
+                var visibleRows=win.GetVisualDescendants().OfType<Grid>().Where(g=>g.Tag is Component&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height).OrderBy(g=>g.TranslatePoint(new Point(),win)?.Y??double.MaxValue).Take(3).ToArray();
                 if(visibleRows.Length<3)throw new Exception("Item rows not rendered");
                 var first=(Component)visibleRows[0].Tag!;var second=(Component)visibleRows[1].Tag!;var third=(Component)visibleRows[2].Tag!;
                 Click(Center(visibleRows[0]));Click(Center(visibleRows[1]),RawInputModifiers.Control);

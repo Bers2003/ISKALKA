@@ -118,10 +118,10 @@ try
         var same=bulk.AddCategory("A");fail=false;try{bulk.MoveCategories(new[]{a,b},null);}catch(ArgumentException){fail=true;}
         Check(fail&&bulk.Categories().Single(c=>c.Id==b).ParentId==dest,"multi-category name collision rolls back");
         bulk.DeleteCategory(same,false);
-        var leaf=bulk.AddCategory("Leaf",child);var id=bulk.Save(Component.Empty with{Name="Test",CategoryId=child,Quantity=1},Array.Empty<PendingAttachment>(),Array.Empty<long>());
+        var leaf=bulk.AddCategory("Leaf",child);var bulkId=bulk.Save(Component.Empty with{Name="Test",CategoryId=child,Quantity=1},Array.Empty<PendingAttachment>(),Array.Empty<long>());
         bulk.DeleteCategories(new[]{a,child},false);
-        Check(bulk.Categories().Single(c=>c.Id==leaf).ParentId==dest&&bulk.List().Single(c=>c.Id==id).CategoryId==dest&&bulk.Categories().All(c=>c.Id!=a&&c.Id!=child),"multi-category delete only promotes to nearest survivor");
-        bulk.MoveItems(new[]{id},leaf);bulk.DeleteCategories(new[]{leaf,b},true);
+        Check(bulk.Categories().Single(c=>c.Id==leaf).ParentId==dest&&bulk.List().Single(c=>c.Id==bulkId).CategoryId==dest&&bulk.Categories().All(c=>c.Id!=a&&c.Id!=child),"multi-category delete only promotes to nearest survivor");
+        bulk.MoveItems(new[]{bulkId},leaf);bulk.DeleteCategories(new[]{leaf,b},true);
         Check(bulk.List().Count==0&&bulk.Categories().Count==1&&bulk.Categories().Single().Id==dest,"multi-category delete branches");
     }
     var moved = Path.Combine(root, "moved"); Directory.Move(dbdir, moved);
