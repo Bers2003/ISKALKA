@@ -28,12 +28,41 @@ Check(index.Search("PCD8544").Single().Item.Id==12,"description PCD8544");
 Check(index.Search("i2c").Single().Item.Id==13,"normalized superscript I²C");
 Check(index.Search("ш2с").Single().Item.Id==13,"layout correction + normalized I²C");
 Check(index.Search("ардуино").Select(h=>h.Item.Id).Order().SequenceEqual(new long[]{11,14}),"Arduino transliteration");
+// v0.4.1.1: conservative synonyms and edit-distance correction, with literal results ranked first.
+var workshopIndex=new SearchIndex(new[]{
+    Component.Empty with{Id=20,Name="Шуруповёрт",Marking="DDF485",Description="Аккумуляторный",Location="Ящик"},
+    Component.Empty with{Id=21,Name="Шурик",Location="Полка"},
+    Component.Empty with{Id=22,Name="Дрель",Marking="DDF486"},
+    Component.Empty with{Id=23,Name="Мультиметр"},
+    Component.Empty with{Id=24,Name="Мултиметр"},
+    Component.Empty with{Id=25,Name="Конденсатор",Description="Электролитический"},
+    Component.Empty with{Id=26,Name="Болгарка",Location="Ящик"},
+    Component.Empty with{Id=27,Name="Arduino Mega",Marking="ADS1115"},
+    Component.Empty with{Id=28,Name="Дисплей",Marking="ADS1116"},
+    Component.Empty with{Id=29,Name="Запасной инструмент",Notes="шурик"}
+});
+Check(workshopIndex.Search("шурик").Select(h=>h.Item.Id).SequenceEqual(new long[]{21,29,20}),"literal name and note outrank synonym");
+Check(workshopIndex.Search("шуруповерт").Any(h=>h.Item.Id==21),"aliases bidirectional and normalized yo");
+Check(workshopIndex.Search("шурик ящик").Single().Item.Id==20,"synonym with second field");
+Check(workshopIndex.Search("дрель").Single().Item.Id==22,"do not conflate distinct tools");
+Check(workshopIndex.Search("ушм").Single().Item.Id==26,"short exact alias");
+Check(workshopIndex.Search("кондёр").Single().Item.Id==25,"electronics colloquial synonym");
+Check(workshopIndex.Search("мультиметр").First().Item.Id==23,"literal word above fuzzy");
+Check(workshopIndex.Search("мултмиетр").Any(h=>h.Item.Id==23),"two edits for longer word");
+Check(workshopIndex.Search("ардунИо").Any(h=>h.Item.Id==27),"Cyrillic typo with transliteration");
+Check(workshopIndex.Search("ardunio").Single().Item.Id==27,"adjacent transposition");
+Check(workshopIndex.Search("arduno").Single().Item.Id==27,"missing letter");
+Check(workshopIndex.Search("arduiino").Single().Item.Id==27,"extra letter");
+Check(workshopIndex.Search("ardvino").Single().Item.Id==27,"substituted letter");
+Check(workshopIndex.Search("ADS1115").Single().Item.Id==27&&workshopIndex.Search("ADS1116").Single().Item.Id==28&&workshopIndex.Search("ADS1117").Count==0,"part markings never fuzzy");
+Check(workshopIndex.Search("шурик несуществующее").Count==0,"all terms still required");
+Check(workshopIndex.Search("ardx").Count==0,"short terms remain strict");
 var large=Enumerable.Range(1,10000).Select(i=>catalog[i%catalog.Length] with {Id=i}).ToArray();
 var largeIndex=new SearchIndex(large);
 var sw=System.Diagnostics.Stopwatch.StartNew();
-foreach(var query in new[]{"а","ар","ард","арду","ардуино","PCD8544","I2C","ш2с","", "Nokia"})
+foreach(var query in new[]{"а","ар","ард","арду","ардуино","PCD8544","I2C","ш2с","", "Nokia", "ardunio", "ардунио"})
     _=largeIndex.Search(query);
-sw.Stop();Console.WriteLine($"Search benchmark: 10 queries / 10,000 rows: {sw.Elapsed.TotalMilliseconds:F1} ms");
+sw.Stop();Console.WriteLine($"Search benchmark: 12 queries / 10,000 rows: {sw.Elapsed.TotalMilliseconds:F1} ms");
 var root = Path.Combine(Path.GetTempPath(), "ISKALKA-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try

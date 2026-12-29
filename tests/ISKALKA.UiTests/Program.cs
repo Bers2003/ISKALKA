@@ -81,13 +81,13 @@ internal static class Program
             focusTarget.Focus();var emptyEsc=new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape};focusTarget.RaiseEvent(emptyEsc);SearchLayout();
             if(!emptyEsc.Handled||!search.IsFocused||!string.IsNullOrEmpty(search.Text))throw new Exception("Esc on empty query returns search focus");
             Console.WriteLine("PASS: Initial typing, global Unicode text input, empty Escape, stable search appearance");
-            var queries=new[]{"а","ар","ард","арду","ардуи","ардуин","ардуино","PCD8544","ш2с","", "нет совпадений"};
+            var queries=new[]{"а","ар","ард","арду","ардуи","ардуин","ардуино","ardunio","ардунио","PCD8544","ш2с","", "нет совпадений"};
             for(int cycle=0;cycle<15;cycle++)foreach(var q in queries)
             {
                 search.Text=q;render.Invoke(win,new object?[]{null});Dispatcher.UIThread.RunJobs();
                 var items=results.ItemsSource!.Cast<Component>().ToArray();
                 if(!items.Select(c=>c.Id).SequenceEqual(expectedIndex.Search(q).Select(h=>h.Item.Id)))throw new Exception("UI result mismatch: "+q);
-                if(args.Length==0&&(q=="ардуино"||q=="PCD8544")&&items.Length!=27)throw new Exception("Search count: "+q);
+                if(args.Length==0&&(q=="ардуино"||q=="ardunio"||q=="ардунио"||q=="PCD8544")&&items.Length!=27)throw new Exception("Search count: "+q);
                 if(q=="нет совпадений"&&items.Length!=0)throw new Exception("Empty result count");
                 if(items.Length>1){results.SelectedIndex=items.Length-1;Dispatcher.UIThread.RunJobs();}
             }
@@ -269,7 +269,7 @@ internal static class Program
             if(marking.SelectionBrush is not Avalonia.Media.ISolidColorBrush editorSelection||editorSelection.Color!=Avalonia.Media.Color.Parse("#484848"))throw new Exception("Editor selection background");
             if(capture!=null){using var frame=editor.CaptureRenderedFrame();frame?.Save(Path.Combine(capture,"editor.png"));}
             editor.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: Dark theme, icon, text selection and secondary window configuration");
-            win.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: 165 rapid query/selection cycles with image attachments (headless UI)");
+            win.Close();Dispatcher.UIThread.RunJobs();Console.WriteLine("PASS: 195 rapid query/selection cycles with image attachments (headless UI)");
         }
         finally{Directory.Delete(root,true);}
     }
