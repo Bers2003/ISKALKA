@@ -72,7 +72,7 @@ public sealed partial class MainWindow : Window
         // Esc is global in the catalogue, but photo viewing and drag cancellation keep priority.
         AddHandler(InputElement.KeyDownEvent,(_,e)=>{
             if(e.Key==Key.Escape&&photoOverlay==null&&gesture==null&&!string.IsNullOrEmpty(search.Text)
-                && e.Source is not MenuItem && e.Source is not ContextMenu)
+                && e.Source is not MenuItem && e.Source is not Avalonia.Controls.ContextMenu)
             {ClearSearch();e.Handled=true;}
         },RoutingStrategies.Tunnel);
         Reload();
