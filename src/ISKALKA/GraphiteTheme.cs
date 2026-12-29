@@ -18,7 +18,6 @@ internal static class GraphiteTheme
     public static readonly IBrush Canvas = new SolidColorBrush(CanvasColor);
     public static readonly IBrush Surface = new SolidColorBrush(SurfaceColor);
     public static readonly IBrush Input = Brush("#191919");
-    public static readonly IBrush FocusedSearch = Brush("#2B2B2B");
     public static readonly IBrush Border = Brush("#484848");
     public static readonly IBrush Foreground = Brush("#F3F3F3");
     public static readonly IBrush Muted = Brush("#B9B9B9");

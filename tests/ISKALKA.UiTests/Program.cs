@@ -54,9 +54,15 @@ internal static class Program
                 var frame=searchFrame;
                 if(frame.BorderBrush is not Avalonia.Media.ISolidColorBrush border||border.Color!=Avalonia.Media.Color.Parse("#484848")||frame.BorderThickness.Top!=1)
                     throw new Exception($"Search border changed: {frame.BorderBrush}, {frame.BorderThickness}");
-                if(frame.Background is not Avalonia.Media.ISolidColorBrush fill||fill.Color!=Avalonia.Media.Color.Parse(focused?"#2B2B2B":"#191919"))
+                if(frame.Background is not Avalonia.Media.ISolidColorBrush fill||fill.Color!=Avalonia.Media.Color.Parse("#191919"))
                     throw new Exception($"Search fill focus mismatch: focus={focused}, actual={frame.Background}");
             }
+            SearchLayout();
+            if(!search.IsFocused)throw new Exception("Search must receive focus on launch");
+            win.KeyTextInput("ар");SearchLayout();
+            if(search.Text!="ар")throw new Exception("Typing immediately after launch");
+            search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});SearchLayout();
+            if(!search.IsFocused||!string.IsNullOrEmpty(search.Text))throw new Exception("Escape clears initial query");
             focusTarget.Focus();SearchLayout();
             Point searchPoint=search.TranslatePoint(new Point(20,search.Bounds.Height/2),win)!.Value;
             Point clearPoint=startupClear.TranslatePoint(new Point(startupClear.Bounds.Width/2,startupClear.Bounds.Height/2),win)!.Value;
@@ -66,7 +72,15 @@ internal static class Program
             search.Focus();CheckSearchSurface(true);
             foreach(var p in new[]{searchPoint,clearPoint,outside}){win.MouseMove(p,RawInputModifiers.None);CheckSearchSurface(true);}
             focusTarget.Focus();CheckSearchSurface(false);
-            Console.WriteLine("PASS: Startup search surface stable across hover and focus before any query");
+            // Committed text, including Cyrillic, is redirected from a focused navigation control.
+            win.KeyTextInput("ардуино");SearchLayout();
+            if(!search.IsFocused||search.Text!="ардуино")throw new Exception("Global Cyrillic text input from navigation");
+            win.KeyTextInput(" 5");SearchLayout();
+            if(search.Text!="ардуино 5")throw new Exception("Text must continue in search exactly once");
+            search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});SearchLayout();
+            focusTarget.Focus();var emptyEsc=new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape};focusTarget.RaiseEvent(emptyEsc);SearchLayout();
+            if(!emptyEsc.Handled||!search.IsFocused||!string.IsNullOrEmpty(search.Text))throw new Exception("Esc on empty query returns search focus");
+            Console.WriteLine("PASS: Initial typing, global Unicode text input, empty Escape, stable search appearance");
             var queries=new[]{"а","ар","ард","арду","ардуи","ардуин","ардуино","PCD8544","ш2с","", "нет совпадений"};
             for(int cycle=0;cycle<15;cycle++)foreach(var q in queries)
             {
@@ -117,6 +131,12 @@ internal static class Program
                 var visibleRows=win.GetVisualDescendants().OfType<Grid>().Where(g=>g.Tag is Component&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height).OrderBy(g=>g.TranslatePoint(new Point(),win)?.Y??double.MaxValue).Take(3).ToArray();
                 if(visibleRows.Length<3)throw new Exception("Item rows not rendered");
                 var first=(Component)visibleRows[0].Tag!;var second=(Component)visibleRows[1].Tag!;var third=(Component)visibleRows[2].Tag!;
+                Click(Center(visibleRows[0]));win.KeyTextInput("PCD8544");Layout();
+                if(!search.IsFocused||search.Text!="PCD8544")throw new Exception("Typing from item list");
+                search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Layout();
+                // Reacquire virtualized rows after clearing the filter.
+                visibleRows=win.GetVisualDescendants().OfType<Grid>().Where(g=>g.Tag is Component&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height).OrderBy(g=>g.TranslatePoint(new Point(),win)?.Y??double.MaxValue).Take(3).ToArray();
+                first=(Component)visibleRows[0].Tag!;second=(Component)visibleRows[1].Tag!;third=(Component)visibleRows[2].Tag!;
                 Click(Center(visibleRows[0]));Click(Center(visibleRows[1]),RawInputModifiers.Control);
                 if(results.SelectedItems!.OfType<Component>().Count()!=2)throw new Exception("Item Ctrl selection");
                 Click(Center(visibleRows[0]));Click(Center(visibleRows[2]),RawInputModifiers.Shift);
@@ -232,6 +252,8 @@ internal static class Program
                 ((Task)show.Invoke(win,new object[]{store.Resolve(attached),attached.OriginalName})!).GetAwaiter().GetResult();
                 Dispatcher.UIThread.RunJobs();win.CaptureRenderedFrame()?.Dispose();
                 var secondOverlay=(Control)overlayField.GetValue(win)!;
+                win.KeyTextInput("ignored");Dispatcher.UIThread.RunJobs();
+                if(search.Text!="PCD8544")throw new Exception("Photo overlay must not redirect text");
                 secondOverlay.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Dispatcher.UIThread.RunJobs();
                 if(overlayField.GetValue(win)!=null||search.Text!="PCD8544")throw new Exception("Photo Esc priority over search");
                 search.Text="";render.Invoke(win,new object?[]{null});

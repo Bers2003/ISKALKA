@@ -35,7 +35,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.3.4"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.3.5"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
@@ -44,7 +44,6 @@ public sealed partial class MainWindow : Window
         // Position the icon against the full field, independent of the text baseline or the template's inner-content slot.
         var searchField=new Grid();searchFrame.Margin=new Thickness(GraphiteTheme.Gap,0,0,0);
         search.Classes.Add("catalog-search");search.Background=Brushes.Transparent;search.BorderBrush=Brushes.Transparent;search.BorderThickness=new Thickness(0);
-        search.PropertyChanged+=(_,e)=>{if(e.Property==InputElement.IsFocusedProperty)searchFrame.Background=search.IsFocused?GraphiteTheme.FocusedSearch:GraphiteTheme.Input;};
         search.Padding=new Thickness(10,6,36,6);search.VerticalAlignment=VerticalAlignment.Stretch;search.HorizontalAlignment=HorizontalAlignment.Stretch;
         clearSearch.Classes.Add("search-clear");ToolTip.SetTip(clearSearch,"Очистить поиск (Esc)");
         searchField.Children.Add(search);searchField.Children.Add(clearSearch);searchField.Children.Add(clearIcon);searchFrame.Child=searchField;Grid.SetColumn(searchFrame,1);header.Children.Add(searchFrame);
@@ -74,12 +73,14 @@ public sealed partial class MainWindow : Window
         Closed += (_,_)=> searchTimer.Stop();
         UpdateClearSearch();
         InitializeInternalDrag();
+        // Do not steal navigation keys or keyboard shortcuts. Only committed printable text is redirected.
+        AddHandler(InputElement.TextInputEvent,RedirectSearchText,RoutingStrategies.Tunnel);
         // Esc is global in the catalogue, but photo viewing and drag cancellation keep priority.
         AddHandler(InputElement.KeyDownEvent,(_,e)=>{
-            if(e.Key==Key.Escape&&photoOverlay==null&&gesture==null&&!string.IsNullOrEmpty(search.Text)
-                && e.Source is not MenuItem && e.Source is not Avalonia.Controls.ContextMenu)
+            if(e.Key==Key.Escape&&CanUseGlobalSearch(e.Source))
             {ClearSearch();e.Handled=true;}
         },RoutingStrategies.Tunnel);
+        Opened+=(_,_)=>search.Focus();
         Reload();
     }
     private void UpdateClearSearch()
@@ -87,10 +88,26 @@ public sealed partial class MainWindow : Window
         bool active=!string.IsNullOrEmpty(search.Text);
         clearSearch.IsEnabled=active;clearSearch.IsHitTestVisible=active;clearSearch.Opacity=clearIcon.Opacity=active?1:0.4;
     }
+    private bool CanUseGlobalSearch(object? source)
+    {
+        if(photoOverlay!=null||gesture!=null||!catalog.IsEnabled||source is not Visual v||TopLevel.GetTopLevel(v)!=this)return false;
+        return !v.GetVisualAncestors().Prepend(v).Any(a=>a is MenuItem or Avalonia.Controls.ContextMenu);
+    }
+    private void RedirectSearchText(object? sender,TextInputEventArgs e)
+    {
+        if(!CanUseGlobalSearch(e.Source)||search.IsFocused||string.IsNullOrEmpty(e.Text)||e.Text.Any(char.IsControl))return;
+        if(e.Source is Visual v&&v.GetVisualAncestors().Prepend(v).Any(a=>a is TextBox))return;
+        // A space on a focused button belongs to button activation, not to the global search.
+        if(e.Text==" "&&e.Source is Visual buttonSource&&buttonSource.GetVisualAncestors().Prepend(buttonSource).Any(a=>a is Button))return;
+        e.Handled=true;
+        search.Focus();search.Text=(search.Text??"")+e.Text;
+        search.CaretIndex=search.Text.Length;search.SelectionStart=search.SelectionEnd=search.Text.Length;
+    }
     private void ClearSearch()
     {
-        if(string.IsNullOrEmpty(search.Text))return;
-        search.Text="";UpdateClearSearch();searchTimer.Stop();RenderResults();search.Focus();
+        if(!string.IsNullOrEmpty(search.Text))
+        {search.Text="";UpdateClearSearch();searchTimer.Stop();RenderResults();}
+        search.Focus();
     }
     private Component? Selected => results.SelectedItem as Component;
     private void Reload(long? selected = null)
