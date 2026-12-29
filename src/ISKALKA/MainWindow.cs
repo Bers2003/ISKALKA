@@ -17,6 +17,8 @@ public sealed partial class MainWindow : Window
     private readonly TextBox search = new() { Watermark = "Поиск по всем полям…" };
     private readonly Button clearSearch = new(){Width=26,Height=26,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Focusable=false,IsEnabled=false,Opacity=0.4,
         HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,3,0)};
+    private readonly Avalonia.Controls.Shapes.Path clearIcon=new(){Data=Geometry.Parse("M 0,0 L 10,10 M 10,0 L 0,10"),Stroke=GraphiteTheme.Foreground,StrokeThickness=1.6,StrokeLineCap=PenLineCap.Round,Width=11,Height=11,Stretch=Stretch.Uniform,IsHitTestVisible=false,Opacity=0.4,
+        HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10.5,0)};
     private readonly ListBox results = new(){SelectionMode=SelectionMode.Multiple};
     private readonly Grid host = new();
     private readonly Grid catalog = new() { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
@@ -40,10 +42,9 @@ public sealed partial class MainWindow : Window
         var brand=Ui.Row(logo,Ui.Text("ISKALKA",24,true));brand.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(brand);
         // Position the icon against the full field, independent of the text baseline or the template's inner-content slot.
         var searchField=new Grid{Margin=new Thickness(GraphiteTheme.Gap,0,0,0)};
-        search.Padding=new Thickness(10,6,36,6);
-        clearSearch.Content=new Avalonia.Controls.Shapes.Path{Data=Geometry.Parse("M 0,0 L 10,10 M 10,0 L 0,10"),Stroke=GraphiteTheme.Foreground,StrokeThickness=1.6,StrokeLineCap=PenLineCap.Round,Width=11,Height=11,Stretch=Stretch.Uniform,IsHitTestVisible=false};
+        search.Padding=new Thickness(10,6,36,6);search.VerticalAlignment=VerticalAlignment.Stretch;search.HorizontalAlignment=HorizontalAlignment.Stretch;
         clearSearch.Classes.Add("search-clear");ToolTip.SetTip(clearSearch,"Очистить поиск (Esc)");
-        searchField.Children.Add(search);searchField.Children.Add(clearSearch);Grid.SetColumn(searchField,1);header.Children.Add(searchField);
+        searchField.Children.Add(search);searchField.Children.Add(clearSearch);searchField.Children.Add(clearIcon);Grid.SetColumn(searchField,1);header.Children.Add(searchField);
         clearSearch.Click+=(_,_)=>ClearSearch();
         // ListBox virtualizes its data template; only visible rows decode thumbnails.
         results.ItemTemplate = new FuncDataTemplate<Component>((c,_)=>c is null?new Border():BuildRow(c), supportsRecycling:false);
@@ -80,7 +81,7 @@ public sealed partial class MainWindow : Window
     private void UpdateClearSearch()
     {
         bool active=!string.IsNullOrEmpty(search.Text);
-        clearSearch.IsEnabled=active;clearSearch.Opacity=active?1:0.4;
+        clearSearch.IsEnabled=active;clearSearch.Opacity=clearIcon.Opacity=active?1:0.4;
     }
     private void ClearSearch()
     {

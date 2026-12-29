@@ -121,8 +121,8 @@ internal static class Program
                 var clear=(Button)typeof(MainWindow).GetField("clearSearch",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
                 if(!clear.IsVisible||clear.IsEnabled||clear.Opacity>=1)throw new Exception("Empty clear button should be visible but dimmed");
                 var centerBefore=Center(clear);
-                var icon=(Control)clear.Content!;
-                if(Math.Abs(Center(icon).Y-Center(search).Y)>0.75)throw new Exception("Clear icon not vertically centered");
+                var icon=(Control)typeof(MainWindow).GetField("clearIcon",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                if(Math.Abs(Center(icon).Y-Center(search).Y)>0.75)throw new Exception($"Clear icon not vertically centered: icon {Center(icon)}, field {Center(search)}, button {Center(clear)}");
                 search.Text="PCD8544";render.Invoke(win,new object?[]{null});Layout();
                 if(!clear.IsVisible||!clear.IsEnabled||clear.Opacity!=1||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Clear search button active with query");
                 if(Math.Abs(Center(clear).Y-centerBefore.Y)>0.75||Math.Abs(Center(clear).X-centerBefore.X)>0.75)throw new Exception("Clear icon moved on activation");
