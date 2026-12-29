@@ -119,19 +119,31 @@ internal static class Program
                 if(!nodes.ContainsKey(rootCat)||store.List().Count!=54)throw new Exception("Independent navigation tree");
                 Click(CategoryPoint(-1));
                 var clear=(Button)typeof(MainWindow).GetField("clearSearch",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                if(!clear.IsVisible||clear.IsEnabled||clear.Opacity>=1)throw new Exception("Empty clear button should be visible but dimmed");
+                var centerBefore=Center(clear);
+                var icon=(Control)clear.Content!;
+                if(Math.Abs(Center(icon).Y-Center(search).Y)>0.75)throw new Exception("Clear icon not vertically centered");
                 search.Text="PCD8544";render.Invoke(win,new object?[]{null});Layout();
-                if(!clear.IsVisible||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Clear search button visible with query");
+                if(!clear.IsVisible||!clear.IsEnabled||clear.Opacity!=1||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Clear search button active with query");
+                if(Math.Abs(Center(clear).Y-centerBefore.Y)>0.75||Math.Abs(Center(clear).X-centerBefore.X)>0.75)throw new Exception("Clear icon moved on activation");
                 Click(Center(clear));
-                if(!string.IsNullOrEmpty(search.Text)||clear.IsVisible||results.ItemsSource!.Cast<Component>().Count()!=54||!search.IsFocused)throw new Exception("Clear button reset");
+                if(!string.IsNullOrEmpty(search.Text)||!clear.IsVisible||clear.IsEnabled||clear.Opacity>=1||results.ItemsSource!.Cast<Component>().Count()!=54||!search.IsFocused)throw new Exception("Clear button reset");
                 Click(CategoryPoint(rootCat));search.Text="несуществующее";render.Invoke(win,new object?[]{null});Layout();Click(Center(clear));
                 if(!SelectedCategories().SequenceEqual(new[]{rootCat})||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=rootCat&&c.CategoryId!=subCat))throw new Exception("Clear search must preserve tree filter");
+                search.Text="несуществующее";render.Invoke(win,new object?[]{null});Layout();
+                var escape=new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape};
+                search.RaiseEvent(escape);Layout();
+                if(!escape.Handled||!string.IsNullOrEmpty(search.Text)||clear.IsEnabled||!clear.IsVisible||!SelectedCategories().SequenceEqual(new[]{rootCat})||!results.ItemsSource!.Cast<Component>().Any())throw new Exception("Esc must clear search and preserve tree");
+                search.Text="ардуино";render.Invoke(win,new object?[]{null});Layout();
+                results.Focus();var listEscape=new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape};results.RaiseEvent(listEscape);Layout();
+                if(!listEscape.Handled||!string.IsNullOrEmpty(search.Text)||!search.IsFocused)throw new Exception("Esc from result list");
                 Layout();
                 var row=win.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault(n=>n.IsSelected);
                 if(row==null||row.CornerRadius.TopLeft!=0||nodes[rootCat].CornerRadius.TopLeft!=0)throw new Exception("Square selected rows");
                 var selectedPresenter=row.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().FirstOrDefault(n=>n.Name=="PART_ContentPresenter");
                 if(selectedPresenter?.Background is not Avalonia.Media.ISolidColorBrush rowBrush||rowBrush.Color!=Avalonia.Media.Color.Parse("#484848"))throw new Exception("Selected item color");
                 Click(CategoryPoint(-1));
-                Console.WriteLine("PASS: Clear search, preserved tree filter, fixed navigation, equal spacing and square selected rows");
+                Console.WriteLine("PASS: Centered stable clear icon, dimmed empty state, click and Esc clearing, preserved tree filter, fixed navigation, equal spacing and square selected rows");
                 Console.WriteLine("PASS: Independent storage tab, location filtering and pointer-driven container move");
 
 
@@ -174,6 +186,13 @@ internal static class Program
                 win.MouseDown(new Point(win.Bounds.Width/2,win.Bounds.Height/2),MouseButton.Left);
                 win.MouseUp(new Point(win.Bounds.Width/2,win.Bounds.Height/2),MouseButton.Left);Dispatcher.UIThread.RunJobs();
                 if(overlayField.GetValue(win)!=null)throw new Exception("Left click did not close the photo");
+                search.Text="PCD8544";render.Invoke(win,new object?[]{null});
+                ((Task)show.Invoke(win,new object[]{store.Resolve(attached),attached.OriginalName})!).GetAwaiter().GetResult();
+                Dispatcher.UIThread.RunJobs();win.CaptureRenderedFrame()?.Dispose();
+                var secondOverlay=(Control)overlayField.GetValue(win)!;
+                secondOverlay.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Dispatcher.UIThread.RunJobs();
+                if(overlayField.GetValue(win)!=null||search.Text!="PCD8544")throw new Exception("Photo Esc priority over search");
+                search.Text="";render.Invoke(win,new object?[]{null});
                 Console.WriteLine("PASS: In-window photo overlay, right-click menu, original/fit modes, left-click close");
             }
             if(win.Background is not Avalonia.Media.ISolidColorBrush bg||bg.Color!=Avalonia.Media.Color.Parse("#222222"))throw new Exception("Graphite palette");

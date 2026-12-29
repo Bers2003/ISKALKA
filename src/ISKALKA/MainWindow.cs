@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -14,7 +15,8 @@ public sealed partial class MainWindow : Window
 {
     private readonly CatalogStore store;
     private readonly TextBox search = new() { Watermark = "Поиск по всем полям…" };
-    private readonly Button clearSearch = new(){Content="×",Width=28,Height=28,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),FontSize=20,Focusable=false,IsVisible=false,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,3,0)};
+    private readonly Button clearSearch = new(){Width=26,Height=26,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Focusable=false,IsEnabled=false,Opacity=0.4,
+        HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,3,0)};
     private readonly ListBox results = new(){SelectionMode=SelectionMode.Multiple};
     private readonly Grid host = new();
     private readonly Grid catalog = new() { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
@@ -30,15 +32,19 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.3.1"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.3.2"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
         var logo=new Image{Source=GraphiteTheme.Logo,Width=32,Height=32,Stretch=Stretch.Uniform};
         var brand=Ui.Row(logo,Ui.Text("ISKALKA",24,true));brand.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(brand);
-        search.Margin = new Thickness(GraphiteTheme.Gap,0,0,0); Grid.SetColumn(search, 1); header.Children.Add(search);
-        search.InnerRightContent=clearSearch;ToolTip.SetTip(clearSearch,"Очистить поиск");
-        clearSearch.Click+=(_,_)=>{search.Text="";searchTimer.Stop();RenderResults();search.Focus();};
+        // Position the icon against the full field, independent of the text baseline or the template's inner-content slot.
+        var searchField=new Grid{Margin=new Thickness(GraphiteTheme.Gap,0,0,0)};
+        search.Padding=new Thickness(10,6,36,6);
+        clearSearch.Content=new Avalonia.Controls.Shapes.Path{Data=Geometry.Parse("M 0,0 L 10,10 M 10,0 L 0,10"),Stroke=GraphiteTheme.Foreground,StrokeThickness=1.6,StrokeLineCap=PenLineCap.Round,Width=11,Height=11,Stretch=Stretch.Uniform,IsHitTestVisible=false};
+        clearSearch.Classes.Add("search-clear");ToolTip.SetTip(clearSearch,"Очистить поиск (Esc)");
+        searchField.Children.Add(search);searchField.Children.Add(clearSearch);Grid.SetColumn(searchField,1);header.Children.Add(searchField);
+        clearSearch.Click+=(_,_)=>ClearSearch();
         // ListBox virtualizes its data template; only visible rows decode thumbnails.
         results.ItemTemplate = new FuncDataTemplate<Component>((c,_)=>c is null?new Border():BuildRow(c), supportsRecycling:false);
         body = new Grid { ColumnDefinitions = new ColumnDefinitions("220,8,2*,8,3*"),Margin=new Thickness(GraphiteTheme.Gap,0,GraphiteTheme.Gap,0) };
@@ -58,12 +64,28 @@ public sealed partial class MainWindow : Window
         LoadLayout();
         catalog.Children.Add(header); Grid.SetRow(body, 1); catalog.Children.Add(body); status.Margin = new Thickness(GraphiteTheme.Gap); status.Foreground=GraphiteTheme.Muted; Grid.SetRow(status, 2); catalog.Children.Add(status); host.Children.Add(catalog); Content = host;
         results.SelectionChanged += (_, _) => { if (!refreshing) ShowDetails(); };
-        search.TextChanged += (_, _) => { clearSearch.IsVisible=!string.IsNullOrEmpty(search.Text);searchTimer.Stop(); searchTimer.Start(); };
+        search.TextChanged += (_, _) => { UpdateClearSearch();searchTimer.Stop(); searchTimer.Start(); };
         searchTimer.Tick += (_,_)=>{if(gesture!=null)return;searchTimer.Stop(); RenderResults();};
         Closing += (_,_)=> SaveLayout();
         Closed += (_,_)=> searchTimer.Stop();
         InitializeInternalDrag();
+        // Esc is global in the catalogue, but photo viewing and drag cancellation keep priority.
+        AddHandler(InputElement.KeyDownEvent,(_,e)=>{
+            if(e.Key==Key.Escape&&photoOverlay==null&&gesture==null&&!string.IsNullOrEmpty(search.Text)
+                && e.Source is not MenuItem && e.Source is not ContextMenu)
+            {ClearSearch();e.Handled=true;}
+        },RoutingStrategies.Tunnel);
         Reload();
+    }
+    private void UpdateClearSearch()
+    {
+        bool active=!string.IsNullOrEmpty(search.Text);
+        clearSearch.IsEnabled=active;clearSearch.Opacity=active?1:0.4;
+    }
+    private void ClearSearch()
+    {
+        if(string.IsNullOrEmpty(search.Text))return;
+        search.Text="";UpdateClearSearch();searchTimer.Stop();RenderResults();search.Focus();
     }
     private Component? Selected => results.SelectedItem as Component;
     private void Reload(long? selected = null)
