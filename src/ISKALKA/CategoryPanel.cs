@@ -20,7 +20,9 @@ public sealed partial class MainWindow
     private bool rebuildingTree;
     private long categoryKey=-1; // -1 all, 0 uncategorized, positive category ID
     private Grid body=null!;
-    private double categoryWidth=220;
+    private const double NavigationTabWidth=116, NavigationTabHeight=32, NavigationTabGap=4;
+    private const double NavigationMinimumWidth=NavigationTabWidth*2+NavigationTabGap+2*GraphiteTheme.Gap+2; // panel borders
+    private double categoryWidth=NavigationMinimumWidth;
     private bool storageMode;
     private Button categoryTab=null!,storageTab=null!;
     private sealed record NavSnapshot(long Key,long[] Selected,long[] Expanded);
@@ -53,7 +55,7 @@ public sealed partial class MainWindow
         {
             if(File.Exists(LayoutPath)&&JsonSerializer.Deserialize<LayoutState>(File.ReadAllText(LayoutPath)) is {} layout)
             {
-                categoryWidth=Math.Clamp(layout.CategoryWidth,150,500);categoryKey=layout.CategoryKey;categoryKeys=(layout.Selected??new[]{categoryKey}).ToHashSet();
+                categoryWidth=Math.Clamp(layout.CategoryWidth,NavigationMinimumWidth,500);categoryKey=layout.CategoryKey;categoryKeys=(layout.Selected??new[]{categoryKey}).ToHashSet();
                 savedExpanded=(layout.Expanded??Array.Empty<long>()).ToHashSet();
                 var ratio=Math.Clamp(layout.ListRatio,0.28,0.65);
                 body.ColumnDefinitions[2].Width=new GridLength(ratio,GridUnitType.Star);
@@ -68,7 +70,7 @@ public sealed partial class MainWindow
     {
         try
         {
-            if(body.ColumnDefinitions[0].ActualWidth>=150)categoryWidth=body.ColumnDefinitions[0].ActualWidth;
+            if(body.ColumnDefinitions[0].ActualWidth>=NavigationMinimumWidth)categoryWidth=body.ColumnDefinitions[0].ActualWidth;
             var a=body.ColumnDefinitions[2].ActualWidth;var b=body.ColumnDefinitions[4].ActualWidth;
             var expanded=nodes.Where(x=>x.Key>0&&x.Value.IsExpanded).Select(x=>x.Key).ToArray();
             var value=new LayoutState(categoryWidth,a+b>0?a/(a+b):0.4,false,categoryKey,expanded,categoryKeys.ToArray(),storageMode,otherNavigation);
@@ -86,9 +88,17 @@ public sealed partial class MainWindow
         var more=Ui.PanelButton("⋯",()=>Task.CompletedTask);more.Margin=new Thickness(4,0,0,0);
         ToolTip.SetTip(more,"Действия с выбранным узлом");
         more.Click+=(_,_)=>{more.ContextMenu=CategoryMenu(categoryKey);more.ContextMenu.Open(more);};Grid.SetColumn(more,2);heading.Children.Add(more);
-        var tabs=new Grid{ColumnDefinitions=new ColumnDefinitions("*,4,*"),Margin=new Thickness(8,0,8,8)};
+        var tabs=new Grid{HorizontalAlignment=HorizontalAlignment.Center,Width=NavigationTabWidth*2+NavigationTabGap,
+            ColumnDefinitions=new ColumnDefinitions{new ColumnDefinition{Width=new GridLength(NavigationTabWidth)},new ColumnDefinition{Width=new GridLength(NavigationTabGap)},new ColumnDefinition{Width=new GridLength(NavigationTabWidth)}},
+            Margin=new Thickness(GraphiteTheme.Gap,0,GraphiteTheme.Gap,GraphiteTheme.Gap)};
         categoryTab=Ui.Button("Категории",()=>SwitchMode(false));storageTab=Ui.Button("Места хранения",()=>SwitchMode(true));
-        foreach(var b in new[]{categoryTab,storageTab}){b.Padding=new Thickness(4,6);b.HorizontalAlignment=HorizontalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.FontSize=12;b.Content=new TextBlock{Text=b.Content?.ToString(),TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center};}
+        foreach(var b in new[]{categoryTab,storageTab})
+        {
+            b.Width=NavigationTabWidth;b.Height=NavigationTabHeight;b.MinWidth=NavigationTabWidth;b.MinHeight=NavigationTabHeight;
+            b.Padding=new Thickness(4,0);b.HorizontalAlignment=HorizontalAlignment.Center;b.VerticalAlignment=VerticalAlignment.Center;
+            b.HorizontalContentAlignment=HorizontalAlignment.Center;b.VerticalContentAlignment=VerticalAlignment.Center;b.FontSize=12;
+            b.Content=new TextBlock{Text=b.Content?.ToString(),TextWrapping=TextWrapping.NoWrap,TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+        }
         tabs.Children.Add(categoryTab);Grid.SetColumn(storageTab,2);tabs.Children.Add(storageTab);
         var panel=new Grid{RowDefinitions=new RowDefinitions("Auto,Auto,*")};panel.Children.Add(heading);Grid.SetRow(tabs,1);panel.Children.Add(tabs);Grid.SetRow(categoryView,2);panel.Children.Add(categoryView);
         categoryView.SelectionChanged+=(_,_)=>{

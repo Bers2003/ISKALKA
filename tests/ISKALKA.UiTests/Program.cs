@@ -103,12 +103,26 @@ internal static class Program
                 var storageTab=(Button)typeof(MainWindow).GetField("storageTab",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
                 double gap=storageTab.TranslatePoint(new Point(),win)!.Value.X-categoryTab.TranslatePoint(new Point(),win)!.Value.X-categoryTab.Bounds.Width;
                 if(Math.Abs(gap-4)>0.1)throw new Exception("Navigation tab spacing");
+                var body=(Grid)typeof(MainWindow).GetField("body",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+                void CheckTabs()
+                {
+                    Layout();
+                    if(Math.Abs(categoryTab.Bounds.Width-116)>0.1||Math.Abs(storageTab.Bounds.Width-116)>0.1||Math.Abs(categoryTab.Bounds.Height-32)>0.1||Math.Abs(storageTab.Bounds.Height-32)>0.1)throw new Exception("Navigation tabs must remain 116×32");
+                    if(new[]{categoryTab,storageTab}.Any(b=>b.Content is not TextBlock t||t.TextWrapping!=Avalonia.Media.TextWrapping.NoWrap))throw new Exception("Single-line navigation tabs");
+                    var left=categoryTab.TranslatePoint(new Point(),body)!.Value.X;
+                    var right=storageTab.TranslatePoint(new Point(storageTab.Bounds.Width,0),body)!.Value.X;
+                    if(Math.Abs((left+right)/2-body.ColumnDefinitions[0].ActualWidth/2)>1||Math.Abs(right-left-236)>0.1)throw new Exception("Navigation tab block must stay centered");
+                }
+                CheckTabs();
+                if(Math.Abs(body.ColumnDefinitions[0].MinWidth-254)>0.1||body.ColumnDefinitions[0].ActualWidth<254)throw new Exception("Navigation panel minimum width");
+                body.ColumnDefinitions[0].Width=new GridLength(365);CheckTabs();
+                body.ColumnDefinitions[0].Width=new GridLength(254);CheckTabs();
                 if(buttons.Length!=3||buttons.Any(b=>b.Width!=32||b.Height!=32||b.CornerRadius.TopLeft!=5||b.Classes.Contains("primary")))throw new Exception("Unified panel buttons");
                 Console.WriteLine("PASS: Real pointer Ctrl/Shift range selection, captured multi-category and multi-item drag, consistent panel buttons");
                 var switchMode=typeof(MainWindow).GetMethod("SwitchMode",BindingFlags.Instance|BindingFlags.NonPublic)!;
                 var selectedForStorage=store.List().First(c=>c.LocationId==drawer);
                 results.SelectedItem=results.ItemsSource!.Cast<Component>().Single(c=>c.Id==selectedForStorage.Id);Layout();
-                Click(Center(storageTab));
+                Click(Center(storageTab));CheckTabs();
                 if(!SelectedCategories().SequenceEqual(new[]{drawer})||(results.SelectedItem as Component)?.Id!=selectedForStorage.Id)throw new Exception("Storage tab must follow selected item");
                 nodes[workshop].IsExpanded=true;Layout();Click(CategoryPoint(drawer));
                 var inDrawer=results.ItemsSource!.Cast<Component>().ToArray();

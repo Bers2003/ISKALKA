@@ -34,7 +34,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.3.2"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.3.3"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
@@ -49,7 +49,7 @@ public sealed partial class MainWindow : Window
         // ListBox virtualizes its data template; only visible rows decode thumbnails.
         results.ItemTemplate = new FuncDataTemplate<Component>((c,_)=>c is null?new Border():BuildRow(c), supportsRecycling:false);
         body = new Grid { ColumnDefinitions = new ColumnDefinitions("220,8,2*,8,3*"),Margin=new Thickness(GraphiteTheme.Gap,0,GraphiteTheme.Gap,0) };
-        body.ColumnDefinitions[0].MinWidth=150;body.ColumnDefinitions[2].MinWidth=230;body.ColumnDefinitions[4].MinWidth=320;
+        body.ColumnDefinitions[0].MinWidth=NavigationMinimumWidth;body.ColumnDefinitions[2].MinWidth=230;body.ColumnDefinitions[4].MinWidth=320;
         body.Children.Add(BuildCategoryPanel());
         var categorySplitter=Splitter();Grid.SetColumn(categorySplitter,1);body.Children.Add(categorySplitter);
         var listHeader=new Grid{ColumnDefinitions=new ColumnDefinitions("*,Auto"),Margin=new Thickness(8)};
