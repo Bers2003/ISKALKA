@@ -15,6 +15,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly CatalogStore store;
     private readonly TextBox search = new() { Watermark = "Поиск по всем полям…" };
+    private readonly Border searchFrame = new(){Background=GraphiteTheme.Input,BorderBrush=GraphiteTheme.Border,BorderThickness=new Thickness(1),CornerRadius=GraphiteTheme.Radius,ClipToBounds=true};
     private readonly Button clearSearch = new(){Width=26,Height=26,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Focusable=false,IsEnabled=false,IsHitTestVisible=false,Opacity=0.4,
         HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,3,0)};
     private readonly Avalonia.Controls.Shapes.Path clearIcon=new(){Data=Geometry.Parse("M 0,0 L 10,10 M 10,0 L 0,10"),Stroke=GraphiteTheme.Foreground,StrokeThickness=1.6,StrokeLineCap=PenLineCap.Round,Width=11,Height=11,Stretch=Stretch.Uniform,IsHitTestVisible=false,Opacity=0.4,
@@ -41,10 +42,12 @@ public sealed partial class MainWindow : Window
         var logo=new Image{Source=GraphiteTheme.Logo,Width=32,Height=32,Stretch=Stretch.Uniform};
         var brand=Ui.Row(logo,Ui.Text("ISKALKA",24,true));brand.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(brand);
         // Position the icon against the full field, independent of the text baseline or the template's inner-content slot.
-        var searchField=new Grid{Margin=new Thickness(GraphiteTheme.Gap,0,0,0)};
-        search.Classes.Add("catalog-search");search.Padding=new Thickness(10,6,36,6);search.VerticalAlignment=VerticalAlignment.Stretch;search.HorizontalAlignment=HorizontalAlignment.Stretch;
+        var searchField=new Grid();searchFrame.Margin=new Thickness(GraphiteTheme.Gap,0,0,0);
+        search.Classes.Add("catalog-search");search.Background=Brushes.Transparent;search.BorderBrush=Brushes.Transparent;search.BorderThickness=new Thickness(0);
+        search.PropertyChanged+=(_,e)=>{if(e.Property==InputElement.IsFocusedProperty)searchFrame.Background=search.IsFocused?GraphiteTheme.FocusedSearch:GraphiteTheme.Input;};
+        search.Padding=new Thickness(10,6,36,6);search.VerticalAlignment=VerticalAlignment.Stretch;search.HorizontalAlignment=HorizontalAlignment.Stretch;
         clearSearch.Classes.Add("search-clear");ToolTip.SetTip(clearSearch,"Очистить поиск (Esc)");
-        searchField.Children.Add(search);searchField.Children.Add(clearSearch);searchField.Children.Add(clearIcon);Grid.SetColumn(searchField,1);header.Children.Add(searchField);
+        searchField.Children.Add(search);searchField.Children.Add(clearSearch);searchField.Children.Add(clearIcon);searchFrame.Child=searchField;Grid.SetColumn(searchFrame,1);header.Children.Add(searchFrame);
         clearSearch.Click+=(_,_)=>ClearSearch();
         // ListBox virtualizes its data template; only visible rows decode thumbnails.
         results.ItemTemplate = new FuncDataTemplate<Component>((c,_)=>c is null?new Border():BuildRow(c), supportsRecycling:false);
