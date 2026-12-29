@@ -15,7 +15,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly CatalogStore store;
     private readonly TextBox search = new() { Watermark = "Поиск по всем полям…" };
-    private readonly Button clearSearch = new(){Width=26,Height=26,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Focusable=false,IsEnabled=false,Opacity=0.4,
+    private readonly Button clearSearch = new(){Width=26,Height=26,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Focusable=false,IsEnabled=false,IsHitTestVisible=false,Opacity=0.4,
         HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,3,0)};
     private readonly Avalonia.Controls.Shapes.Path clearIcon=new(){Data=Geometry.Parse("M 0,0 L 10,10 M 10,0 L 0,10"),Stroke=GraphiteTheme.Foreground,StrokeThickness=1.6,StrokeLineCap=PenLineCap.Round,Width=11,Height=11,Stretch=Stretch.Uniform,IsHitTestVisible=false,Opacity=0.4,
         HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10.5,0)};
@@ -34,7 +34,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.3.3"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.3.4"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window
         var brand=Ui.Row(logo,Ui.Text("ISKALKA",24,true));brand.VerticalAlignment=VerticalAlignment.Center;header.Children.Add(brand);
         // Position the icon against the full field, independent of the text baseline or the template's inner-content slot.
         var searchField=new Grid{Margin=new Thickness(GraphiteTheme.Gap,0,0,0)};
-        search.Padding=new Thickness(10,6,36,6);search.VerticalAlignment=VerticalAlignment.Stretch;search.HorizontalAlignment=HorizontalAlignment.Stretch;
+        search.Classes.Add("catalog-search");search.Padding=new Thickness(10,6,36,6);search.VerticalAlignment=VerticalAlignment.Stretch;search.HorizontalAlignment=HorizontalAlignment.Stretch;
         clearSearch.Classes.Add("search-clear");ToolTip.SetTip(clearSearch,"Очистить поиск (Esc)");
         searchField.Children.Add(search);searchField.Children.Add(clearSearch);searchField.Children.Add(clearIcon);Grid.SetColumn(searchField,1);header.Children.Add(searchField);
         clearSearch.Click+=(_,_)=>ClearSearch();
@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         searchTimer.Tick += (_,_)=>{if(gesture!=null)return;searchTimer.Stop(); RenderResults();};
         Closing += (_,_)=> SaveLayout();
         Closed += (_,_)=> searchTimer.Stop();
+        UpdateClearSearch();
         InitializeInternalDrag();
         // Esc is global in the catalogue, but photo viewing and drag cancellation keep priority.
         AddHandler(InputElement.KeyDownEvent,(_,e)=>{
@@ -81,7 +82,7 @@ public sealed partial class MainWindow : Window
     private void UpdateClearSearch()
     {
         bool active=!string.IsNullOrEmpty(search.Text);
-        clearSearch.IsEnabled=active;clearSearch.Opacity=clearIcon.Opacity=active?1:0.4;
+        clearSearch.IsEnabled=active;clearSearch.IsHitTestVisible=active;clearSearch.Opacity=clearIcon.Opacity=active?1:0.4;
     }
     private void ClearSearch()
     {

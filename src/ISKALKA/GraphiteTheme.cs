@@ -18,6 +18,7 @@ internal static class GraphiteTheme
     public static readonly IBrush Canvas = new SolidColorBrush(CanvasColor);
     public static readonly IBrush Surface = new SolidColorBrush(SurfaceColor);
     public static readonly IBrush Input = Brush("#191919");
+    public static readonly IBrush FocusedSearch = Brush("#2B2B2B");
     public static readonly IBrush Border = Brush("#484848");
     public static readonly IBrush Foreground = Brush("#F3F3F3");
     public static readonly IBrush Muted = Brush("#B9B9B9");
@@ -57,6 +58,11 @@ internal static class GraphiteTheme
         }
         app.Styles.Add(new Style(x=>x.OfType<Window>()){Setters={new Setter(Window.BackgroundProperty,Canvas),new Setter(Window.ForegroundProperty,Foreground)}});
         app.Styles.Add(new Style(x=>x.OfType<TextBox>()){Setters={new Setter(TextBox.BackgroundProperty,Input),new Setter(TextBox.ForegroundProperty,Foreground),new Setter(TextBox.BorderBrushProperty,Border),new Setter(TextBox.SelectionBrushProperty,Selection),new Setter(TextBox.SelectionForegroundBrushProperty,Brushes.White),new Setter(TextBox.CaretBrushProperty,Accent),new Setter(TextBox.PaddingProperty,new Thickness(10,6)),new Setter(TextBox.CornerRadiusProperty,Radius)}});
+        // A hover over the clear control must not change the search border. Only actual keyboard focus changes the fill.
+        app.Styles.Add(new Style(x=>x.OfType<TextBox>().Class("catalog-search").Template().OfType<Avalonia.Controls.Border>().Name("PART_BorderElement")){Setters={new Setter(Avalonia.Controls.Border.BorderBrushProperty,Border),new Setter(Avalonia.Controls.Border.BorderThicknessProperty,new Thickness(1)),new Setter(Avalonia.Controls.Border.BackgroundProperty,Input)}});
+        app.Styles.Add(new Style(x=>x.OfType<TextBox>().Class("catalog-search").Class(":pointerover").Template().OfType<Avalonia.Controls.Border>().Name("PART_BorderElement")){Setters={new Setter(Avalonia.Controls.Border.BorderBrushProperty,Border),new Setter(Avalonia.Controls.Border.BorderThicknessProperty,new Thickness(1)),new Setter(Avalonia.Controls.Border.BackgroundProperty,Input)}});
+        app.Styles.Add(new Style(x=>x.OfType<TextBox>().Class("catalog-search").Class(":focus").Template().OfType<Avalonia.Controls.Border>().Name("PART_BorderElement")){Setters={new Setter(Avalonia.Controls.Border.BorderBrushProperty,Border),new Setter(Avalonia.Controls.Border.BorderThicknessProperty,new Thickness(1)),new Setter(Avalonia.Controls.Border.BackgroundProperty,FocusedSearch)}});
+        app.Styles.Add(new Style(x=>x.OfType<TextBox>().Class("catalog-search").Class(":focus").Class(":pointerover").Template().OfType<Avalonia.Controls.Border>().Name("PART_BorderElement")){Setters={new Setter(Avalonia.Controls.Border.BorderBrushProperty,Border),new Setter(Avalonia.Controls.Border.BorderThicknessProperty,new Thickness(1)),new Setter(Avalonia.Controls.Border.BackgroundProperty,FocusedSearch)}});
         // Explicit selection colors are independent of Windows system accent and high-level theme defaults.
         app.Styles.Add(new Style(x=>x.OfType<ListBox>()){Setters={new Setter(ListBox.BackgroundProperty,Input),new Setter(ListBox.BorderBrushProperty,Border),new Setter(ListBox.BorderThicknessProperty,new Thickness(1)),new Setter(ListBox.CornerRadiusProperty,Radius)}});
         app.Styles.Add(new Style(x=>x.OfType<ListBoxItem>()){Setters={new Setter(ListBoxItem.HorizontalContentAlignmentProperty,Avalonia.Layout.HorizontalAlignment.Stretch),new Setter(ListBoxItem.PaddingProperty,new Thickness(6)),new Setter(ListBoxItem.CornerRadiusProperty,new CornerRadius(0))}});

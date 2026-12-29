@@ -40,6 +40,28 @@ internal static class Program
             var search=(TextBox)typeof(MainWindow).GetField("search",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
             var results=(ListBox)typeof(MainWindow).GetField("results",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
             var render=typeof(MainWindow).GetMethod("RenderResults",BindingFlags.Instance|BindingFlags.NonPublic)!;
+            // Check the *first* mouse movement before any query, not only after the search has been used.
+            var startupClear=(Button)typeof(MainWindow).GetField("clearSearch",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
+            void SearchLayout(){Dispatcher.UIThread.RunJobs();win.CaptureRenderedFrame()?.Dispose();Dispatcher.UIThread.RunJobs();}
+            void CheckSearchSurface(bool focused)
+            {
+                SearchLayout();
+                var frame=search.GetVisualDescendants().OfType<Border>().FirstOrDefault(b=>b.Name=="PART_BorderElement")??throw new Exception("Search template border missing");
+                if(frame.BorderBrush is not Avalonia.Media.ISolidColorBrush border||border.Color!=Avalonia.Media.Color.Parse("#484848")||frame.BorderThickness.Top!=1)
+                    throw new Exception($"Search border changed: {frame.BorderBrush}, {frame.BorderThickness}");
+                if(frame.Background is not Avalonia.Media.ISolidColorBrush fill||fill.Color!=Avalonia.Media.Color.Parse(focused?"#2B2B2B":"#191919"))
+                    throw new Exception($"Search fill focus mismatch: focus={focused}, actual={frame.Background}");
+            }
+            results.Focus();SearchLayout();
+            Point searchPoint=search.TranslatePoint(new Point(20,search.Bounds.Height/2),win)!.Value;
+            Point clearPoint=startupClear.TranslatePoint(new Point(startupClear.Bounds.Width/2,startupClear.Bounds.Height/2),win)!.Value;
+            var outside=new Point(20,120);
+            if(startupClear.IsEnabled||startupClear.IsHitTestVisible)throw new Exception("Idle clear area must not intercept pointer");
+            foreach(var p in new[]{outside,searchPoint,clearPoint,searchPoint,clearPoint,outside}){win.MouseMove(p,RawInputModifiers.None);CheckSearchSurface(false);}
+            search.Focus();CheckSearchSurface(true);
+            foreach(var p in new[]{searchPoint,clearPoint,outside}){win.MouseMove(p,RawInputModifiers.None);CheckSearchSurface(true);}
+            results.Focus();CheckSearchSurface(false);
+            Console.WriteLine("PASS: Startup search surface stable across hover and focus before any query");
             var queries=new[]{"а","ар","ард","арду","ардуи","ардуин","ардуино","PCD8544","ш2с","", "нет совпадений"};
             for(int cycle=0;cycle<15;cycle++)foreach(var q in queries)
             {
@@ -138,10 +160,11 @@ internal static class Program
                 var icon=(Control)typeof(MainWindow).GetField("clearIcon",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
                 if(Math.Abs(Center(icon).Y-Center(search).Y)>0.75)throw new Exception($"Clear icon not vertically centered: icon {Center(icon)}, field {Center(search)}, button {Center(clear)}");
                 search.Text="PCD8544";render.Invoke(win,new object?[]{null});Layout();
-                if(!clear.IsVisible||!clear.IsEnabled||clear.Opacity!=1||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Clear search button active with query");
+                if(!clear.IsVisible||!clear.IsEnabled||!clear.IsHitTestVisible||clear.Opacity!=1||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Clear search button active with query");
                 if(Math.Abs(Center(clear).Y-centerBefore.Y)>0.75||Math.Abs(Center(clear).X-centerBefore.X)>0.75)throw new Exception("Clear icon moved on activation");
                 Click(Center(clear));
-                if(!string.IsNullOrEmpty(search.Text)||!clear.IsVisible||clear.IsEnabled||clear.Opacity>=1||results.ItemsSource!.Cast<Component>().Count()!=54||!search.IsFocused)throw new Exception("Clear button reset");
+                if(!string.IsNullOrEmpty(search.Text)||!clear.IsVisible||clear.IsEnabled||clear.IsHitTestVisible||clear.Opacity>=1||results.ItemsSource!.Cast<Component>().Count()!=54||!search.IsFocused)throw new Exception("Clear button reset");
+                CheckSearchSurface(true);results.Focus();CheckSearchSurface(false);
                 Click(CategoryPoint(rootCat));search.Text="несуществующее";render.Invoke(win,new object?[]{null});Layout();Click(Center(clear));
                 if(!SelectedCategories().SequenceEqual(new[]{rootCat})||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=rootCat&&c.CategoryId!=subCat))throw new Exception("Clear search must preserve tree filter");
                 search.Text="несуществующее";render.Invoke(win,new object?[]{null});Layout();
