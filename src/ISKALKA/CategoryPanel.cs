@@ -40,7 +40,15 @@ public sealed partial class MainWindow
         otherNavigation=current;categoryAnchor=null;
         if(selected!=null){categoryKey=ItemNode(selected)??0;categoryKeys=new(){categoryKey};}
         rebuildingTree=true;try{categoryView.Items.Clear();nodes.Clear();}finally{rebuildingTree=false;}
-        UpdateTabs();RebuildCategories();RenderResults(selected?.Id);
+        UpdateTabs();RebuildCategories();RevealNavigation();RenderResults(selected?.Id);
+    }
+    private void RevealNavigation()
+    {
+        // Recreated tree containers are laid out asynchronously; reveal the actual selected node.
+        if(nodes.TryGetValue(categoryKey,out var node))
+            Avalonia.Threading.Dispatcher.UIThread.Post(()=>{
+                if(nodes.TryGetValue(categoryKey,out var current)&&ReferenceEquals(current,node))node.BringIntoView();
+            },Avalonia.Threading.DispatcherPriority.Loaded);
     }
     private void UpdateTabs()
     {
@@ -198,7 +206,7 @@ public sealed partial class MainWindow
         return new ContextMenu{ItemsSource=new object[]{
             Command("Добавить предмет",()=>AddItem(SelectedNavigationId)),
             Command("Редактировать",()=>Edit(item)),
-            ActionCommand("Дублировать",()=>{var id=store.Duplicate(item.Id);search.Text="";Reload(id);}),
+            ActionCommand("Дублировать",()=>{var id=store.Duplicate(item.Id);DiscardSearchReturn();search.Text="";Reload(id);}),
             new Separator(),
             DestinationMenu("Переместить в категорию…",target=>MoveItemGroup(ItemTargets(item),target,false),()=>new HashSet<long>(),false,()=>new CategoryTree(store.Categories()),"Без категории"),
             DestinationMenu("Переместить в место хранения…",target=>MoveItemGroup(ItemTargets(item),target,true),()=>new HashSet<long>(),false,()=>new CategoryTree(store.Locations()),"Без места хранения"),

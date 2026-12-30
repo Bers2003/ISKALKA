@@ -32,10 +32,29 @@ public sealed partial class MainWindow : Window
     private SearchIndex index = new(Array.Empty<Component>());
     private Component? displayed;
     private bool refreshing;
+    private sealed record SearchReturn(bool Storage,NavSnapshot Navigation,NavSnapshot Other,long[] Items,long? Primary);
+    private SearchReturn? searchReturn;
+    private bool searchRendered;
+
+    private void CaptureSearchStart()
+    {
+        if(searchReturn==null&&!string.IsNullOrWhiteSpace(search.Text))
+            searchReturn=new(storageMode,Snapshot(),otherNavigation,SelectedItemIds(),Selected?.Id);
+    }
+    private void DiscardSearchReturn(){searchReturn=null;searchRendered=false;}
+    private void RestoreSearchNavigation(SearchReturn state)
+    {
+        storageMode=state.Storage;otherNavigation=state.Other;
+        categoryKey=state.Navigation.Key;categoryKeys=state.Navigation.Selected.ToHashSet();
+        savedExpanded=state.Navigation.Expanded.ToHashSet();categoryAnchor=null;
+        rebuildingTree=true;try{categoryView.Items.Clear();nodes.Clear();}finally{rebuildingTree=false;}
+        UpdateTabs();RebuildCategories();RevealNavigation();
+    }
+
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.4.1.2"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.4.1.3"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
@@ -67,7 +86,7 @@ public sealed partial class MainWindow : Window
         LoadLayout();
         catalog.Children.Add(header); Grid.SetRow(body, 1); catalog.Children.Add(body); status.Margin = new Thickness(GraphiteTheme.Gap); status.Foreground=GraphiteTheme.Muted; Grid.SetRow(status, 2); catalog.Children.Add(status); host.Children.Add(catalog); Content = host;
         results.SelectionChanged += (_, _) => { if (!refreshing) ShowDetails(); };
-        search.TextChanged += (_, _) => { UpdateClearSearch();searchTimer.Stop(); searchTimer.Start(); };
+        search.TextChanged += (_, _) => { CaptureSearchStart();UpdateClearSearch();searchTimer.Stop(); if(searchReturn!=null&&string.IsNullOrWhiteSpace(search.Text)&&gesture==null)RenderResults();else searchTimer.Start(); };
         searchTimer.Tick += (_,_)=>{if(gesture!=null)return;searchTimer.Stop(); RenderResults();};
         Closing += (_,_)=> SaveLayout();
         Closed += (_,_)=> searchTimer.Stop();
@@ -118,18 +137,35 @@ public sealed partial class MainWindow : Window
     }
     private void RenderResults(long? selected = null)
     {
-        selected ??= Selected?.Id;
         try
         {
             var query=search.Text??"";
             bool globalSearch=!string.IsNullOrWhiteSpace(query);
-            // Navigation filters the idle catalogue, never an explicit search.
-            // Keep the tree selection unchanged so clearing the query restores its contents.
+            CaptureSearchStart();
+            var primary=selected??Selected?.Id;
+            var keep=selected is long explicitId?new[]{explicitId}:SelectedItemIds();
+            bool restore=false;
+            if(globalSearch&&!searchRendered)
+            {
+                // Starting a search never selects a result on the user's behalf.
+                searchRendered=true;keep=Array.Empty<long>();primary=null;itemAnchor=null;
+            }
+            else if(!globalSearch&&searchReturn is {} state)
+            {
+                DiscardSearchReturn();RestoreSearchNavigation(state);
+                keep=state.Items;primary=state.Primary;restore=true;itemAnchor=primary;
+            }
             var hits = index.Search(query);
             var visible = hits.Select(h=>h.Item).Where(item=>globalSearch||InSelectedCategory(item)).ToArray();
             refreshing = true;
             results.ItemsSource=visible;
-            results.SelectedItem=visible.FirstOrDefault(c=>c.Id==selected)??visible.FirstOrDefault();
+            results.SelectedItems!.Clear();
+            var retained=keep.ToHashSet();
+            foreach(var item in visible.Where(c=>retained.Contains(c.Id)).OrderBy(c=>c.Id==primary?0:1))
+                results.SelectedItems.Add(item);
+            if(Selected==null)itemAnchor=null;
+            if((restore||selected.HasValue)&&Selected is {} reveal)
+                Dispatcher.UIThread.Post(()=>{if(Selected?.Id==reveal.Id)results.ScrollIntoView(reveal);},DispatcherPriority.Loaded);
             status.Text = (globalSearch?"Поиск по всему каталогу  ·  ":"")+$"Найдено: {visible.Length}  ·  Всего: {items.Count}";
         }
         catch(Exception e) { CrashLog.Write(e); status.Text="Ошибка поиска: "+e.Message; }
@@ -161,7 +197,7 @@ public sealed partial class MainWindow : Window
         var c=Selected;
         if(c!=null&&ReferenceEquals(c,displayed))return;
         displayed=c; details.Children.Clear();
-        if(c==null){details.Children.Add(Ui.Text(items.Count==0?"Каталог пуст. Добавь первый предмет.":"Нет предметов в выбранной категории или по запросу.",17));return;}
+        if(c==null){details.Children.Add(Ui.Text(items.Count==0?"Каталог пуст. Добавь первый предмет.":results.ItemsSource?.OfType<Component>().Any()!=true?"Нет предметов в выбранной категории или по запросу.":"Выбери предмет",17));return;}
         details.Children.Add(Ui.Text(c.Name,25,true));
         if(c.Marking.Length>0){var marking=Ui.Text(c.Marking,16,true);marking.Foreground=GraphiteTheme.Accent;details.Children.Add(marking);}
         var photos=c.Attachments.Where(x=>x.IsPhoto).ToArray();
@@ -220,5 +256,5 @@ public sealed partial class MainWindow : Window
         if(photoOverlay!=null){host.Children.Remove(photoOverlay);photoOverlay=null;}
         catalog.IsEnabled=true;search.Focus();
     }
-    private async Task Edit(Component c){var w=new EditorWindow(store,c); await w.ShowDialog(this);if(w.SavedId is long id){search.Text="";var saved=store.List().FirstOrDefault(x=>x.Id==id);if(saved!=null&&!InSelectedCategory(saved)){categoryKey=ItemNode(saved)??0;categoryKeys=new(){categoryKey};}Reload(id);}}
+    private async Task Edit(Component c){var w=new EditorWindow(store,c); await w.ShowDialog(this);if(w.SavedId is long id){DiscardSearchReturn();search.Text="";var saved=store.List().FirstOrDefault(x=>x.Id==id);if(saved!=null&&!InSelectedCategory(saved)){categoryKey=ItemNode(saved)??0;categoryKeys=new(){categoryKey};}Reload(id);}}
 }

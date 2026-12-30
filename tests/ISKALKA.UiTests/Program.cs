@@ -59,6 +59,7 @@ internal static class Program
             }
             SearchLayout();
             if(!search.IsFocused)throw new Exception("Search must receive focus on launch");
+            if(results.SelectedItem!=null)throw new Exception("No automatic selection on launch");
             win.KeyTextInput("ар");SearchLayout();
             if(search.Text!="ар")throw new Exception("Typing immediately after launch");
             search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});SearchLayout();
@@ -95,12 +96,15 @@ internal static class Program
             {
                 var tree=(TreeView)typeof(MainWindow).GetField("categoryView",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
                 var nodes=(Dictionary<long,TreeViewItem>)typeof(MainWindow).GetField("nodes",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
-                search.Text="";nodes[rootCat].IsExpanded=true;tree.SelectedItem=nodes[subCat];Dispatcher.UIThread.RunJobs();render.Invoke(win,new object?[]{null});
+                search.Text="";render.Invoke(win,new object?[]{null});nodes[rootCat].IsExpanded=true;tree.SelectedItem=nodes[subCat];Dispatcher.UIThread.RunJobs();render.Invoke(win,new object?[]{null});
                 if(results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Nested category filter");
+                var original=results.ItemsSource!.Cast<Component>().Last();results.SelectedItem=original;Dispatcher.UIThread.RunJobs();
                 search.Text="ардуино";render.Invoke(win,new object?[]{null});
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=rootCat)||!ReferenceEquals(tree.SelectedItem,nodes[subCat]))throw new Exception("Global search must find items outside selected category without changing navigation");
+                if(results.SelectedItem!=null)throw new Exception("New search must not auto-select a result");
                 search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Dispatcher.UIThread.RunJobs();
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=subCat)||!ReferenceEquals(tree.SelectedItem,nodes[subCat]))throw new Exception("Escape restores selected category after global search");
+                if((results.SelectedItem as Component)?.Id!=original.Id)throw new Exception("Escape must restore original item, not first result");
                 search.Text="   ";render.Invoke(win,new object?[]{null});
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=subCat))throw new Exception("Whitespace-only search preserves navigation filter");
                 tree.SelectedItem=nodes[rootCat];Dispatcher.UIThread.RunJobs();search.Text="";render.Invoke(win,new object?[]{null});
@@ -188,14 +192,18 @@ internal static class Program
                 Click(Center(startupClear));
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.LocationId!=drawer)||!SelectedCategories().SequenceEqual(new[]{drawer}))throw new Exception("Clear restores selected storage branch");
                 search.Text="PCD8544";render.Invoke(win,new object?[]{null});Layout();
-                var found=(Component)results.SelectedItem!;
+                if(results.SelectedItem!=null)throw new Exception("Do not auto-select found item");
+                var foundGrid=win.GetVisualDescendants().OfType<Grid>().First(g=>g.Tag is Component&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height);
+                var found=(Component)foundGrid.Tag!;Click(Center(foundGrid));
+                if((results.SelectedItem as Component)?.Id!=found.Id)throw new Exception("Click must select found item");
                 Click(Center(categoryTab));Layout();
                 if(!SelectedCategories().SequenceEqual(new[]{found.CategoryId??0})||(results.SelectedItem as Component)?.Id!=found.Id||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Global search persists across tree switch and follows selected item");
                 Click(Center(storageTab));Layout();
                 if(!SelectedCategories().SequenceEqual(new[]{garage})||(results.SelectedItem as Component)?.Id!=found.Id)throw new Exception("Storage tab follows globally found item");
                 Click(Center(startupClear));Layout();
+                if(!SelectedCategories().SequenceEqual(new[]{drawer}))throw new Exception("Cancel restores pre-search storage branch after switching tabs");
                 Click(CategoryPoint(drawer));
-                Console.WriteLine("PASS: Global search across category and storage branches, multi-selection, whitespace, tab navigation and restoring idle filters");
+                Console.WriteLine("PASS: Global search, explicit result selection, tab navigation and cancellation restores original branch and item");
                 Drag(CategoryPoint(drawer),CategoryPoint(garage));
                 if(!store.Locations().Any(loc=>loc.Id==drawer&&loc.ParentId==garage)||store.List().Count(c=>c.LocationId==drawer)!=27)throw new Exception("Move storage subtree without moving individual items");
                 switchMode.Invoke(win,new object[]{false});Layout();
@@ -222,6 +230,8 @@ internal static class Program
                 results.Focus();var listEscape=new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape};results.RaiseEvent(listEscape);Layout();
                 if(!listEscape.Handled||!string.IsNullOrEmpty(search.Text)||!search.IsFocused)throw new Exception("Esc from result list");
                 Layout();
+                var rowToSelect=win.GetVisualDescendants().OfType<Grid>().First(g=>g.Tag is Component&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height);
+                Click(Center(rowToSelect));
                 var row=win.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault(n=>n.IsSelected);
                 if(row==null||row.CornerRadius.TopLeft!=0||nodes[rootCat].CornerRadius.TopLeft!=0)throw new Exception("Square selected rows");
                 var selectedPresenter=row.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().FirstOrDefault(n=>n.Name=="PART_ContentPresenter");
