@@ -40,7 +40,7 @@ public sealed partial class MainWindow
         otherNavigation=current;categoryAnchor=null;
         if(selected!=null){categoryKey=ItemNode(selected)??0;categoryKeys=new(){categoryKey};}
         rebuildingTree=true;try{categoryView.Items.Clear();nodes.Clear();}finally{rebuildingTree=false;}
-        UpdateTabs();RebuildCategories();RevealNavigation();RenderResults(selected?.Id);
+        UpdateTabs();RebuildCategories();RevealNavigation();RenderResults(selected?.Id);CommitSearchPosition();
     }
     private void FollowSearchSelection()
     {
@@ -53,7 +53,7 @@ public sealed partial class MainWindow
             if(nodes.TryGetValue(p,out var ancestor))ancestor.IsExpanded=true;
         if(categoryKeys.Count!=1||categoryKey!=key)SelectCategories(new[]{key},key,false);
         categoryAnchor=key;
-        RevealNavigation();
+        RevealNavigation();CommitSearchPosition();
     }
     private void RevealNavigation()
     {

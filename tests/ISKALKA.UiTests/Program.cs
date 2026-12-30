@@ -87,7 +87,13 @@ internal static class Program
             {
                 search.Text=q;render.Invoke(win,new object?[]{null});Dispatcher.UIThread.RunJobs();
                 var items=results.ItemsSource!.Cast<Component>().ToArray();
-                if(!items.Select(c=>c.Id).SequenceEqual(expectedIndex.Search(q).Select(h=>h.Item.Id)))throw new Exception("UI result mismatch: "+q);
+                var expected=expectedIndex.Search(q);
+                if(string.IsNullOrWhiteSpace(q))
+                {
+                    var inBranch=typeof(MainWindow).GetMethod("InSelectedCategory",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                    expected=expected.Where(h=>(bool)inBranch.Invoke(win,new object[]{h.Item})!).ToArray();
+                }
+                if(!items.Select(c=>c.Id).SequenceEqual(expected.Select(h=>h.Item.Id)))throw new Exception("UI result mismatch: "+q);
                 if(args.Length==0&&(q=="ардуино"||q=="ardunio"||q=="ардунио"||q=="PCD8544")&&items.Length!=27)throw new Exception("Search count: "+q);
                 if(q=="нет совпадений"&&items.Length!=0)throw new Exception("Empty result count");
                 if(items.Length>1){results.SelectedIndex=items.Length-1;Dispatcher.UIThread.RunJobs();}
@@ -102,11 +108,14 @@ internal static class Program
                 search.Text="ардуино";render.Invoke(win,new object?[]{null});
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=rootCat)||!ReferenceEquals(tree.SelectedItem,nodes[subCat]))throw new Exception("Global search must find items outside selected category without changing navigation");
                 if(results.SelectedItem!=null)throw new Exception("New search must not auto-select a result");
+                search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Dispatcher.UIThread.RunJobs();
+                if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=subCat)||!ReferenceEquals(tree.SelectedItem,nodes[subCat])||(results.SelectedItem as Component)?.Id!=original.Id)throw new Exception("Escape without selection must restore original category and item");
+                search.Text="ардуино";render.Invoke(win,new object?[]{null});
                 var searchHit=results.ItemsSource!.Cast<Component>().Last();results.SelectedItem=searchHit;Dispatcher.UIThread.RunJobs();
                 if(!ReferenceEquals(tree.SelectedItem,nodes[rootCat])||(results.SelectedItem as Component)?.Id!=searchHit.Id||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Selecting a global result must follow its category in the current tab");
                 search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Dispatcher.UIThread.RunJobs();
-                if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=subCat)||!ReferenceEquals(tree.SelectedItem,nodes[subCat]))throw new Exception("Escape restores selected category after global search");
-                if((results.SelectedItem as Component)?.Id!=original.Id)throw new Exception("Escape must restore original item, not first result");
+                if(results.ItemsSource!.Cast<Component>().Count()!=54||!ReferenceEquals(tree.SelectedItem,nodes[rootCat])||(results.SelectedItem as Component)?.Id!=searchHit.Id)throw new Exception("Escape after selection must keep the found item and its category");
+                tree.SelectedItem=nodes[subCat];Dispatcher.UIThread.RunJobs();
                 search.Text="   ";render.Invoke(win,new object?[]{null});
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=subCat))throw new Exception("Whitespace-only search preserves navigation filter");
                 tree.SelectedItem=nodes[rootCat];Dispatcher.UIThread.RunJobs();search.Text="";render.Invoke(win,new object?[]{null});
@@ -204,9 +213,9 @@ internal static class Program
                 Click(Center(storageTab));Layout();
                 if(!SelectedCategories().SequenceEqual(new[]{garage})||(results.SelectedItem as Component)?.Id!=found.Id)throw new Exception("Storage tab follows globally found item");
                 Click(Center(startupClear));Layout();
-                if(!SelectedCategories().SequenceEqual(new[]{drawer}))throw new Exception("Cancel restores pre-search storage branch after switching tabs");
+                if(!SelectedCategories().SequenceEqual(new[]{garage})||(results.SelectedItem as Component)?.Id!=found.Id)throw new Exception("Clear after selection and switching tabs keeps confirmed destination");
                 Click(CategoryPoint(drawer));
-                Console.WriteLine("PASS: Global search, explicit result selection, tab navigation and cancellation restores original branch and item");
+                Console.WriteLine("PASS: Global search, explicit result selection, tab navigation and confirmed destination survives clearing");
                 Drag(CategoryPoint(drawer),CategoryPoint(garage));
                 if(!store.Locations().Any(loc=>loc.Id==drawer&&loc.ParentId==garage)||store.List().Count(c=>c.LocationId==drawer)!=27)throw new Exception("Move storage subtree without moving individual items");
                 switchMode.Invoke(win,new object[]{false});Layout();
@@ -217,9 +226,10 @@ internal static class Program
                 var nestedHitGrid=win.GetVisualDescendants().OfType<Grid>().First(g=>g.Tag is Component c&&c.CategoryId==subCat&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height);
                 var nestedHit=(Component)nestedHitGrid.Tag!;Click(Center(nestedHitGrid));
                 if(!SelectedCategories().SequenceEqual(new[]{subCat})||!nodes[rootCat].IsExpanded||(results.SelectedItem as Component)?.Id!=nestedHit.Id||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Click must reveal collapsed category and preserve global results");
-                Click(Center(startupClear));Layout();
-                if(!SelectedCategories().SequenceEqual(new[]{-1L})||nodes[rootCat].IsExpanded||results.ItemsSource!.Cast<Component>().Count()!=54)throw new Exception("Cancel restores original navigation after following a nested category");
-                Console.WriteLine("PASS: Real search-result click follows current category/storage, expands ancestors, preserves results and restores navigation on cancel");
+                search.Text="";render.Invoke(win,new object?[]{null});Layout();
+                if(!SelectedCategories().SequenceEqual(new[]{subCat})||!nodes[rootCat].IsExpanded||(results.SelectedItem as Component)?.Id!=nestedHit.Id||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=subCat))throw new Exception("Deleting query text keeps the clicked nested item and branch");
+                Click(CategoryPoint(-1));
+                Console.WriteLine("PASS: Real search-result click follows current category/storage, expands ancestors, preserves results and commits navigation on clear");
                 var clear=(Button)typeof(MainWindow).GetField("clearSearch",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
                 if(!clear.IsVisible||clear.IsEnabled||clear.Opacity>=1)throw new Exception("Empty clear button should be visible but dimmed");
                 var centerBefore=Center(clear);

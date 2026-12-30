@@ -36,15 +36,28 @@ public sealed partial class MainWindow : Window
     private SearchReturn? searchReturn;
     private bool searchRendered;
 
+    private SearchReturn CaptureSearchPosition()=>new(storageMode,Snapshot(),otherNavigation,SelectedItemIds(),Selected?.Id);
     private void CaptureSearchStart()
     {
         if(searchReturn==null&&!string.IsNullOrWhiteSpace(search.Text))
-            searchReturn=new(storageMode,Snapshot(),otherNavigation,SelectedItemIds(),Selected?.Id);
+            searchReturn=CaptureSearchPosition();
+    }
+    // A selected search result is a confirmed navigation destination. Future clearing
+    // returns to that destination rather than undoing the user's explicit choice.
+    private void CommitSearchPosition()
+    {
+        if(searchReturn!=null&&searchRendered&&Selected!=null&&!string.IsNullOrWhiteSpace(search.Text))
+            searchReturn=CaptureSearchPosition();
     }
     private void DiscardSearchReturn(){searchReturn=null;searchRendered=false;}
     private void RestoreSearchNavigation(SearchReturn state)
     {
-        storageMode=state.Storage;otherNavigation=state.Other;
+        var current=Snapshot();
+        bool unchanged=storageMode==state.Storage&&categoryKey==state.Navigation.Key
+            &&categoryKeys.SetEquals(state.Navigation.Selected)&&current.Expanded.ToHashSet().SetEquals(state.Navigation.Expanded);
+        otherNavigation=state.Other;
+        if(unchanged){RevealNavigation();return;}
+        storageMode=state.Storage;
         categoryKey=state.Navigation.Key;categoryKeys=state.Navigation.Selected.ToHashSet();
         savedExpanded=state.Navigation.Expanded.ToHashSet();categoryAnchor=null;
         rebuildingTree=true;try{categoryView.Items.Clear();nodes.Clear();}finally{rebuildingTree=false;}
@@ -54,7 +67,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.4.1.4"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.4.1.5"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
