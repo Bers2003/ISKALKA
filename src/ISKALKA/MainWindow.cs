@@ -14,7 +14,7 @@ namespace Iskalka;
 public sealed partial class MainWindow : Window
 {
     private readonly CatalogStore store;
-    private readonly TextBox search = new() { Watermark = "Поиск по всем полям…" };
+    private readonly TextBox search = new() { Watermark = "Поиск по всему каталогу…" };
     private readonly Border searchFrame = new(){Background=GraphiteTheme.Input,BorderBrush=GraphiteTheme.Border,BorderThickness=new Thickness(1),CornerRadius=GraphiteTheme.Radius,ClipToBounds=true};
     private readonly Button clearSearch = new(){Width=26,Height=26,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Focusable=false,IsEnabled=false,IsHitTestVisible=false,Opacity=0.4,
         HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,3,0)};
@@ -35,7 +35,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.4.1.1"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.4.1.2"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
@@ -121,12 +121,16 @@ public sealed partial class MainWindow : Window
         selected ??= Selected?.Id;
         try
         {
-            var hits = index.Search(search.Text ?? "");
-            var visible = hits.Select(h=>h.Item).Where(InSelectedCategory).ToArray();
+            var query=search.Text??"";
+            bool globalSearch=!string.IsNullOrWhiteSpace(query);
+            // Navigation filters the idle catalogue, never an explicit search.
+            // Keep the tree selection unchanged so clearing the query restores its contents.
+            var hits = index.Search(query);
+            var visible = hits.Select(h=>h.Item).Where(item=>globalSearch||InSelectedCategory(item)).ToArray();
             refreshing = true;
             results.ItemsSource=visible;
             results.SelectedItem=visible.FirstOrDefault(c=>c.Id==selected)??visible.FirstOrDefault();
-            status.Text = $"Найдено: {visible.Length}  ·  Всего: {items.Count}";
+            status.Text = (globalSearch?"Поиск по всему каталогу  ·  ":"")+$"Найдено: {visible.Length}  ·  Всего: {items.Count}";
         }
         catch(Exception e) { CrashLog.Write(e); status.Text="Ошибка поиска: "+e.Message; }
         finally { refreshing=false; }
