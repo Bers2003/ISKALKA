@@ -42,6 +42,19 @@ public sealed partial class MainWindow
         rebuildingTree=true;try{categoryView.Items.Clear();nodes.Clear();}finally{rebuildingTree=false;}
         UpdateTabs();RebuildCategories();RevealNavigation();RenderResults(selected?.Id);
     }
+    private void FollowSearchSelection()
+    {
+        // Only a user selection during the global search moves the visible tree.
+        // Do not re-render the result list: navigation is informational until search is cleared.
+        if(refreshing||!searchRendered||string.IsNullOrWhiteSpace(search.Text)||Selected is not {} item)return;
+        long key=ItemNode(item)??0;
+        if(!nodes.ContainsKey(key))return;
+        for(var parent=categoryTree.Get(key)?.ParentId;parent is long p;parent=categoryTree.Get(p)?.ParentId)
+            if(nodes.TryGetValue(p,out var ancestor))ancestor.IsExpanded=true;
+        if(categoryKeys.Count!=1||categoryKey!=key)SelectCategories(new[]{key},key,false);
+        categoryAnchor=key;
+        RevealNavigation();
+    }
     private void RevealNavigation()
     {
         // Recreated tree containers are laid out asynchronously; reveal the actual selected node.

@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             foreach(var item in rows)results.SelectedItems.Add(item);
         }
         finally{refreshing=previous;}
-        ShowDetails();
+        ShowDetails();FollowSearchSelection();
     }
     private void ClickItem(long id,KeyModifiers keys)
     {

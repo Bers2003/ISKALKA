@@ -102,6 +102,8 @@ internal static class Program
                 search.Text="ардуино";render.Invoke(win,new object?[]{null});
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=rootCat)||!ReferenceEquals(tree.SelectedItem,nodes[subCat]))throw new Exception("Global search must find items outside selected category without changing navigation");
                 if(results.SelectedItem!=null)throw new Exception("New search must not auto-select a result");
+                var searchHit=results.ItemsSource!.Cast<Component>().Last();results.SelectedItem=searchHit;Dispatcher.UIThread.RunJobs();
+                if(!ReferenceEquals(tree.SelectedItem,nodes[rootCat])||(results.SelectedItem as Component)?.Id!=searchHit.Id||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Selecting a global result must follow its category in the current tab");
                 search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.Escape});Dispatcher.UIThread.RunJobs();
                 if(results.ItemsSource!.Cast<Component>().Count()!=27||results.ItemsSource!.Cast<Component>().Any(c=>c.CategoryId!=subCat)||!ReferenceEquals(tree.SelectedItem,nodes[subCat]))throw new Exception("Escape restores selected category after global search");
                 if((results.SelectedItem as Component)?.Id!=original.Id)throw new Exception("Escape must restore original item, not first result");
@@ -196,6 +198,7 @@ internal static class Program
                 var foundGrid=win.GetVisualDescendants().OfType<Grid>().First(g=>g.Tag is Component&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height);
                 var found=(Component)foundGrid.Tag!;Click(Center(foundGrid));
                 if((results.SelectedItem as Component)?.Id!=found.Id)throw new Exception("Click must select found item");
+                if(!SelectedCategories().SequenceEqual(new[]{garage})||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Click must follow storage in the current tab without narrowing global results");
                 Click(Center(categoryTab));Layout();
                 if(!SelectedCategories().SequenceEqual(new[]{found.CategoryId??0})||(results.SelectedItem as Component)?.Id!=found.Id||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Global search persists across tree switch and follows selected item");
                 Click(Center(storageTab));Layout();
@@ -209,6 +212,14 @@ internal static class Program
                 switchMode.Invoke(win,new object[]{false});Layout();
                 if(!nodes.ContainsKey(rootCat)||store.List().Count!=54)throw new Exception("Independent navigation tree");
                 Click(CategoryPoint(-1));
+                nodes[rootCat].IsExpanded=false;Layout();
+                search.Text="PCD8544";render.Invoke(win,new object?[]{null});Layout();
+                var nestedHitGrid=win.GetVisualDescendants().OfType<Grid>().First(g=>g.Tag is Component c&&c.CategoryId==subCat&&g.Bounds.Height>0&&g.TranslatePoint(new Point(),win) is Point p&&p.Y>=listTop&&p.Y+g.Bounds.Height<=listTop+results.Bounds.Height);
+                var nestedHit=(Component)nestedHitGrid.Tag!;Click(Center(nestedHitGrid));
+                if(!SelectedCategories().SequenceEqual(new[]{subCat})||!nodes[rootCat].IsExpanded||(results.SelectedItem as Component)?.Id!=nestedHit.Id||results.ItemsSource!.Cast<Component>().Count()!=27)throw new Exception("Click must reveal collapsed category and preserve global results");
+                Click(Center(startupClear));Layout();
+                if(!SelectedCategories().SequenceEqual(new[]{-1L})||nodes[rootCat].IsExpanded||results.ItemsSource!.Cast<Component>().Count()!=54)throw new Exception("Cancel restores original navigation after following a nested category");
+                Console.WriteLine("PASS: Real search-result click follows current category/storage, expands ancestors, preserves results and restores navigation on cancel");
                 var clear=(Button)typeof(MainWindow).GetField("clearSearch",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(win)!;
                 if(!clear.IsVisible||clear.IsEnabled||clear.Opacity>=1)throw new Exception("Empty clear button should be visible but dimmed");
                 var centerBefore=Center(clear);

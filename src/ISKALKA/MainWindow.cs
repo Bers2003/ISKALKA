@@ -54,7 +54,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(CatalogStore store)
     {
         this.store = store;
-        Title = "ISKALKA 0.4.1.3"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
+        Title = "ISKALKA 0.4.1.4"; Width = 1280; Height = 760; MinWidth = 940; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.Configure(this);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(GraphiteTheme.Gap) };
@@ -85,7 +85,7 @@ public sealed partial class MainWindow : Window
         var detailFrame=PanelFrame(scroll,GraphiteTheme.Surface);Grid.SetColumn(detailFrame,4);body.Children.Add(detailFrame);
         LoadLayout();
         catalog.Children.Add(header); Grid.SetRow(body, 1); catalog.Children.Add(body); status.Margin = new Thickness(GraphiteTheme.Gap); status.Foreground=GraphiteTheme.Muted; Grid.SetRow(status, 2); catalog.Children.Add(status); host.Children.Add(catalog); Content = host;
-        results.SelectionChanged += (_, _) => { if (!refreshing) ShowDetails(); };
+        results.SelectionChanged += (_, _) => { if (!refreshing) {ShowDetails();FollowSearchSelection();} };
         search.TextChanged += (_, _) => { CaptureSearchStart();UpdateClearSearch();searchTimer.Stop(); if(searchReturn!=null&&string.IsNullOrWhiteSpace(search.Text)&&gesture==null)RenderResults();else searchTimer.Start(); };
         searchTimer.Tick += (_,_)=>{if(gesture!=null)return;searchTimer.Stop(); RenderResults();};
         Closing += (_,_)=> SaveLayout();
